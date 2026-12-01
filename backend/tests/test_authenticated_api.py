@@ -681,6 +681,28 @@ def test_teen_patti_boot_random_starter_and_clockwise_blind_call():
     assert game.current_player_index == (starter_index + 1) % len(players)
 
 
+def test_teen_patti_players_can_reveal_cards_before_their_turn():
+    players = [
+        TeenPattiPlayer("first", "First"),
+        TeenPattiPlayer("second", "Second"),
+        TeenPattiPlayer("third", "Third"),
+    ]
+    game = TeenPattiGame(players)
+    game.start(seed=13)
+    viewer = next(player for player in players if player.id != game.current_player.id)
+    other = next(
+        player for player in players
+        if player.id not in {viewer.id, game.current_player.id}
+    )
+
+    assert "see" in game.public_state(viewer.id)["available_actions"]
+    game.act(viewer.id, "see")
+
+    assert game.public_state(viewer.id)["your_hand"]
+    assert game.public_state(other.id)["your_hand"] is None
+    assert all(player["cards"] is None for player in game.public_state(other.id)["players"])
+
+
 def test_teen_patti_blind_limit_and_explicit_double():
     players = [
         TeenPattiPlayer("first", "First"),
@@ -913,15 +935,15 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
         assert host.get(f"/teen-patti/rooms/{game_id}").json()["status"] == (
             "hand_complete"
         )
-        assert host.post(
-            f"/teen-patti/rooms/{game_id}/next-hand",
-            headers={"Origin": ORIGIN},
-        ).status_code == 200
-        game = host.app.state.teen_patti_manager.store.data[room_key].game
-        game.current_player_index = 0
+        host.app.state.teen_patti_manager.store.data[
+            room_key
+        ].hand_completed_at = time.time() - 5
         next_hand_state = host.get(
             f"/teen-patti/rooms/{game_id}/state"
         ).json()
+        assert next_hand_state["status"] == "playing"
+        game = host.app.state.teen_patti_manager.store.data[room_key].game
+        game.current_player_index = 0
         assert next_hand_state["hands_played"] == _ + 1
         assert next(
             player for player in next_hand_state["players"]
@@ -1017,12 +1039,11 @@ def test_teen_patti_eliminated_player_can_only_spectate(
     assert out_state["your_hand"] is None
     assert out_state["available_actions"] == []
 
-    next_hand = host.post(
-        f"/teen-patti/rooms/{game_id}/next-hand",
-        headers={"Origin": ORIGIN},
-    )
-    assert next_hand.status_code == 200
+    host.app.state.teen_patti_manager.store.data[
+        room_key
+    ].hand_completed_at = time.time() - 5
     watched_state = host.get(f"/teen-patti/rooms/{game_id}/state").json()
+    assert watched_state["status"] == "playing"
     assert watched_state["is_spectator"] is True
     assert watched_state["your_hand"] is None
     assert watched_state["available_actions"] == []

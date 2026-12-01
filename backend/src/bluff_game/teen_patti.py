@@ -170,6 +170,12 @@ class TeenPattiGame:
         player = next((item for item in self.players if item.id == player_id), None)
         if player is None or player.folded:
             raise ValueError("This player is no longer active.")
+        if action == "see":
+            if player.seen:
+                raise ValueError("You have already seen your cards.")
+            player.seen = True
+            self._record({"type": "see", "player_id": player_id})
+            return
         if self.pending_show is not None:
             if player_id != self.pending_show["target_id"]:
                 raise ValueError("Wait for the show request to be answered.")
@@ -182,13 +188,6 @@ class TeenPattiGame:
             raise ValueError("Answer the pending show request first.")
         if self.current_player.id != player_id:
             raise ValueError("It is not this player's turn.")
-
-        if action == "see":
-            if player.seen:
-                raise ValueError("You have already seen your cards.")
-            player.seen = True
-            self._record({"type": "see", "player_id": player_id})
-            return
 
         if action == "top_up":
             return self._top_up(player)
@@ -305,6 +304,8 @@ class TeenPattiGame:
         self.pending_show = {
             "requester_id": requester.id,
             "target_id": target.id,
+            "requester_cost": requester_cost,
+            "target_cost": target_cost,
         }
         self._record(
             {
@@ -320,7 +321,7 @@ class TeenPattiGame:
             player for player in self.players
             if player.id == request["requester_id"]
         )
-        costs = (self._call_amount(requester), self._call_amount(target))
+        costs = (request["requester_cost"], request["target_cost"])
         if any(player.coins < cost for player, cost in zip((requester, target), costs)):
             raise ValueError("Top up enough coins before accepting the show.")
         self.pending_show = None
@@ -555,10 +556,12 @@ class TeenPattiGame:
         if self.status != "playing" or player is None:
             return []
 
+        actions = ["see"] if not player.seen and not player.folded else []
         if self.pending_show is not None:
-            if player.id != self.pending_show["target_id"]:
-                return []
-            actions = ["accept_show"]
+            if player.id == self.pending_show["target_id"]:
+                actions.append("accept_show")
+            else:
+                return actions
             if player.show_declines < MAX_SHOW_DECLINES:
                 actions.append("decline_show")
             if player.top_ups < MAX_TOP_UPS:
@@ -566,13 +569,11 @@ class TeenPattiGame:
             return actions
 
         if self.current_player.id != player.id:
-            return []
+            return actions
 
-        actions = ["fold"]
+        actions.append("fold")
         if player.top_ups < MAX_TOP_UPS:
             actions.append("top_up")
-        if not player.seen:
-            actions.append("see")
         blind_limit_reached = (
             not player.seen and player.blind_plays >= MAX_BLIND_PLAYS
         )

@@ -318,12 +318,12 @@ PlayAdda friend connections use a shareable friend code rather than exposing acc
 Teen Patti uses three cards per player and virtual coins only. The host chooses a **3-, 5-, or 10-hand match** before dealing:
 
 - Every player starts the match with **20 coins** and contributes a **1-coin boot** at the start of each hand. A random player starts; turns proceed clockwise, and balances carry between hands.
-- The opening stake is **2 coins**. A normal *chaal* matches the stake; *double* raises it for later calls. Blind players pay half the current stake and may make at most two blind plays per hand. After that, they must see or fold.
+- The opening stake is **2 coins**. A normal *chaal* matches the stake; *double* raises it for later calls. Blind players pay half the current stake and may make at most two blind plays per hand. After that, they must see or fold. Players can privately reveal their cards at any time, not just on their turn.
 - With three or more players, a player can request a private show against the next active player clockwise. Both pay their current call amount; the weaker hand folds. A player may decline twice per hand; subsequent requests are compulsory. With two players remaining, a show is forced and the winner takes the pot, with both hands revealed to everyone.
 - Hand ranking is trail, pure sequence, sequence, color, pair, then high card. Show results explain the hand comparison; exact ties go by table seat order.
 - Each player can take at most **three free top-ups of 20 coins per match**. Top-ups do not reset between hands. A player unable to pay the next hand's boot is eliminated and can continue spectating.
 - An in-game recharge status dropdown shows every player's top-ups used and their current-hand pot contribution.
-- After each hand, the host deals the next hand until the selected match length is reached or fewer than two players can afford the boot. Final standings rank players by their total gameplay net; free top-ups are shown separately. The host can rematch the same table, which resets each player's balance and top-up count.
+- A leaderboard appears for four seconds after each hand, then the next hand starts automatically while the match continues. Final standings rank players by their total gameplay net; free top-ups are shown separately. The host can rematch the same table, which resets each player's balance and top-up count.
 - Signed-in users can spectate a Teen Patti room with its room code. Spectators do not receive private hands or player actions.
 
 Teen Patti coins have no cash value and cannot be purchased, withdrawn, or exchanged for real money.

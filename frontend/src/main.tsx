@@ -849,7 +849,7 @@ function App() {
           <h3 className="rules-game-heading">TEEN PATTI · VIRTUAL COINS ONLY</h3>
           <div className="rules">
             <article><b>01</b><h3>START A MATCH</h3><p>The host selects 3, 5, or 10 hands. Each player starts with 20 virtual coins, pays a 1-coin boot per hand, and keeps the remaining balance between hands. A random player starts each hand; turns move clockwise.</p></article>
-            <article><b>02</b><h3>BLIND OR SEEN</h3><p>Choose SEE to privately reveal your three cards, or stay blind. Blind chaal costs half the current stake and is limited to two blind plays per player per hand. After that, see your cards or fold.</p></article>
+            <article><b>02</b><h3>BLIND OR SEEN</h3><p>Reveal your three cards privately whenever you want, or stay blind. Blind chaal costs half the current stake and is limited to two blind plays per player per hand. After that, see your cards or fold.</p></article>
             <article><b>03</b><h3>CHAAL &amp; DOUBLE</h3><p>The opening stake is 2 coins. Match it with CHAAL or choose DOUBLE to raise the stake for later turns. Seen players pay the full stake; blind players pay half.</p></article>
             <article><b>04</b><h3>REQUEST A SHOW</h3><p>With 3 or more players, request a private show against the next active player clockwise. Both pay their call amount; the weaker hand folds and only those two players see the cards and result. Each player may decline twice per hand. At heads-up, a show is forced and revealed to everyone.</p></article>
             <article><b>05</b><h3>HAND RANKS</h3><p>Strongest to weakest: Trail (three of a kind), Pure Sequence (suited run), Sequence (run), Color (same suit), Pair, then High Card. Results explain the comparison; exact ties go by table seat order.</p></article>
@@ -969,6 +969,7 @@ function App() {
       <TeenPatti
         initialName={name || (auth.status === 'signed_in' ? auth.profile.display_name : '')}
         initialCode={code}
+        playSound={playUiSound}
         onExit={() => setScreen('games')}
       />
     );

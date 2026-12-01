@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-type UiSound = 'tap' | 'confirm';
+export type UiSound =
+  | 'tap'
+  | 'confirm'
+  | 'deal'
+  | 'bet'
+  | 'fold'
+  | 'win'
+  | 'turn'
+  | 'reveal';
 
 export function useRoyaleAudio(
   enabled: boolean,
@@ -17,13 +25,29 @@ export function useRoyaleAudio(
       context.current = new AudioContext();
     }
     const audio = context.current;
-    const notes = sound === 'confirm' ? [523.25, 659.25, 783.99] : [659.25, 880];
+    const sounds: Record<UiSound, number[]> = {
+      tap: [659.25, 880],
+      confirm: [523.25, 659.25, 783.99],
+      deal: [587.33, 440],
+      bet: [392, 311.13],
+      fold: [246.94, 196],
+      win: [523.25, 659.25, 783.99, 1046.5],
+      turn: [880, 659.25],
+      reveal: [659.25, 783.99, 987.77],
+    };
+    const notes = sounds[sound];
     const play = () => notes.forEach((note, index) => {
       window.setTimeout(() => {
         if (context.current === audio && audio.state === 'running') {
-          tone(audio, note, .035, .12, 'sine');
+          tone(
+            audio,
+            note,
+            sound === 'deal' || sound === 'fold' ? .045 : .055,
+            sound === 'deal' ? .075 : .14,
+            sound === 'deal' ? 'triangle' : 'sine',
+          );
         }
-      }, index * (sound === 'confirm' ? 65 : 35));
+      }, index * (sound === 'confirm' || sound === 'win' ? 65 : 35));
     });
 
     if (audio.state === 'running') {

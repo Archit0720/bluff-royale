@@ -12,6 +12,7 @@ from ..teen_patti import (
 )
 
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+HAND_LEADERBOARD_SECONDS = 4
 
 
 @dataclass
@@ -27,6 +28,7 @@ class TeenPattiRoom:
     hands_limit: int = 5
     hands_played: int = 0
     hand_results: list[dict] = field(default_factory=list)
+    hand_completed_at: float | None = None
     match_finished: bool = False
     spectators: dict[str, dict] = field(default_factory=dict)
 
@@ -74,15 +76,25 @@ class TeenPattiManager:
         return player
 
     async def get_for_user(self, room_id, user_id):
-        room = await self.get(room_id)
+        key = self._key(room_id)
+        async with self.store.room_lock(key):
+            room = await self.get(room_id)
+            if (
+                room.hand_completed_at is not None
+                and not room.match_finished
+                and time.time() - room.hand_completed_at
+                >= HAND_LEADERBOARD_SECONDS
+            ):
+                self._advance_after_hand(room)
+                await self.save(room)
         if user_id in room.spectators:
             await self.store.touch_presence(
-                self._key(room.id),
+                key,
                 f"spectator:{user_id}",
             )
             return room, None
         player = self.player_for_user(room, user_id)
-        await self.store.touch_presence(self._key(room.id), player.id)
+        await self.store.touch_presence(key, player.id)
         return room, player
 
     async def create(self, user_id, player_name, profile=None):
@@ -152,16 +164,13 @@ class TeenPattiManager:
                 raise PermissionError("Only the room host can start the next hand.")
             if room.status != "hand_complete":
                 raise RuntimeError("The previous hand is not complete.")
-            eligible = []
-            for player in room.players:
-                player.eliminated = player.coins < ANTE
-                if not player.eliminated:
-                    eligible.append(player)
-            if len(eligible) < 2:
-                room.match_finished = True
-                self.history.save_teen_patti(room)
-            else:
-                self._start_hand(room, eligible)
+            if (
+                room.hand_completed_at is not None
+                and time.time() - room.hand_completed_at
+                < HAND_LEADERBOARD_SECONDS
+            ):
+                raise RuntimeError("The leaderboard pause is still in progress.")
+            self._advance_after_hand(room)
             await self.save(room)
             return room
 
@@ -193,6 +202,7 @@ class TeenPattiManager:
         room.hands_limit = hands
         room.hands_played = 0
         room.hand_results = []
+        room.hand_completed_at = None
         room.match_finished = False
         room.history_saved = False
         room.started_at = time.time()
@@ -231,12 +241,27 @@ class TeenPattiManager:
 
     def _finish_hand(self, room):
         self._record_hand(room)
+        room.hand_completed_at = time.time()
         for player in room.players:
             player.eliminated = player.coins < ANTE
         eligible = [player for player in room.players if not player.eliminated]
         if room.hands_played >= room.hands_limit or len(eligible) < 2:
             room.match_finished = True
             self.history.save_teen_patti(room)
+
+    def _advance_after_hand(self, room):
+        eligible = []
+        for player in room.players:
+            player.eliminated = player.coins < ANTE
+            if not player.eliminated:
+                eligible.append(player)
+        if len(eligible) < 2:
+            room.match_finished = True
+            if not room.history_saved:
+                self.history.save_teen_patti(room)
+            return
+        self._start_hand(room, eligible)
+        room.hand_completed_at = None
 
     async def act(self, room_id, user_id, action):
         key = self._key(room_id)
@@ -281,6 +306,7 @@ class TeenPattiManager:
             "player_id": own_player_id,
             "hands_played": room.hands_played,
             "hands_limit": room.hands_limit,
+            "hand_completed_at": room.hand_completed_at,
             "hand_results": room.hand_results,
             "match_standings": self.match_standings(room),
             "players": [
@@ -329,6 +355,7 @@ class TeenPattiManager:
         state = room.game.public_state(player.id if player else None)
         state["hands_played"] = room.hands_played
         state["hands_limit"] = room.hands_limit
+        state["hand_completed_at"] = room.hand_completed_at
         state["hand_results"] = room.hand_results
         state["match_standings"] = self.match_standings(room)
         state["is_spectator"] = player is None
