@@ -268,13 +268,15 @@
   background: #0b1b13;
 }
 
-.tp-lobby-seats article > span {
+.tp-lobby-seats article > span,
+.tp-lobby-seats article > .tp-avatar {
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
   border: 1px solid #bd9a50;
   border-radius: 50%;
+  object-fit: cover;
   color: #f1d57d;
   background: #163321;
   font-size: 19px;
@@ -495,13 +497,15 @@
   text-align: center;
 }
 
-.tp-seat > span {
+.tp-seat > span,
+.tp-seat > .tp-avatar {
   display: grid;
   place-items: center;
   width: clamp(32px, 6vw, 50px);
   aspect-ratio: 1;
   border: 2px solid #8e7442;
   border-radius: 50%;
+  object-fit: cover;
   background: #12281c;
   color: #f2d879;
   font-weight: 900;

@@ -72,6 +72,28 @@ export default function FriendsHub({ onBack, onEnterRoom }: Props) {
     }
   }
 
+  async function shareFriendCode() {
+    setError('');
+    setNotice('');
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: 'Add me on PlayAdda',
+          text: `Add me as a friend on PlayAdda with my friend code: ${data.friend_code}`,
+        });
+        setNotice('Friend code shared.');
+      } else {
+        await navigator.clipboard.writeText(
+          `Add me as a friend on PlayAdda with my friend code: ${data.friend_code}`,
+        );
+        setNotice('Friend code message copied.');
+      }
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === 'AbortError') return;
+      setError(cause instanceof Error ? cause.message : 'Could not share the friend code.');
+    }
+  }
+
   async function answerInvite(invite: any, accept: boolean) {
     setBusy(true);
     setError('');
@@ -95,11 +117,21 @@ export default function FriendsHub({ onBack, onEnterRoom }: Props) {
         {data && (
           <>
             <div className="friend-code-card">
-              <div><small>YOUR FRIEND CODE</small><b>{data.friend_code}</b></div>
-              <button className="dark" disabled={busy} onClick={() => void copyFriendCode()}>COPY CODE</button>
+              <div>
+                <small>YOUR FRIEND CODE · SHARE THIS WITH A FRIEND</small>
+                <b>{data.friend_code}</b>
+              </div>
+              <div className="friend-code-actions">
+                <button className="dark" disabled={busy} onClick={() => void copyFriendCode()}>COPY CODE</button>
+                <button className="gold" disabled={busy} onClick={() => void shareFriendCode()}>SHARE CODE</button>
+              </div>
             </div>
+            <p className="friend-code-help">
+              They can paste your code under “Add a friend by code” and send you a request.
+              Accept it in “Incoming friend requests” to connect.
+            </p>
             <form className="friend-add-form" onSubmit={(event) => void addFriend(event)}>
-              <label htmlFor="friend-code">ADD A FRIEND BY CODE</label>
+              <label htmlFor="friend-code">ADD A FRIEND · ENTER THEIR 12-CHARACTER CODE</label>
               <div><input id="friend-code" value={friendCode} maxLength={12} autoCapitalize="characters" placeholder="PA7K3M8PQ2X4" onChange={(event) => setFriendCode(event.target.value.toUpperCase())} /><button className="gold" disabled={busy || friendCode.trim().length !== 12}>SEND REQUEST</button></div>
             </form>
 

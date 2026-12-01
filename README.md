@@ -365,12 +365,12 @@ The backend does.
        ┌─────┴─────┐
        │           │
        ▼           ▼
-┌──────────┐  ┌──────────────┐
-│ Memory   │  │  PostgreSQL  │
-│          │  │              │
-│ Live     │  │ Match        │
-│ Games    │  │ History      │
-└──────────┘  └──────────────┘
+┌──────────────┐
+│ PostgreSQL   │
+│              │
+│ Live Rooms   │
+│ Match History│
+└──────────────┘
 ```
 
 This prevents clients from simply telling the server:
@@ -589,11 +589,10 @@ PlayAdda is designed to run entirely on free-tier-friendly infrastructure.
                      │
                   FastAPI
                      │
-            ┌────────┴────────┐
-            ▼                 ▼
-      Instance Memory    Neon Postgres
-            │                 │
-       Active Rooms       Match History
+                     │
+                     ▼
+               Neon Postgres
+           Active Rooms + History
 ```
 
 ### Production Services
@@ -602,7 +601,7 @@ PlayAdda is designed to run entirely on free-tier-friendly infrastructure.
 |---|---|
 | Frontend | Vercel |
 | Backend | Render |
-| Live Game State | Render instance memory |
+| Live Game State | Neon PostgreSQL |
 | Match History | Neon PostgreSQL |
 | Source | GitHub |
 
@@ -666,11 +665,11 @@ Configure SMTP values only in Render's environment. Gmail delivery requires an A
 
 # 💾 Live Room State vs Match History
 
-PlayAdda separates temporary live rooms from persistent match history.
+PlayAdda persists active room state and completed match history in the configured SQL database.
 
 ## Live room state
 
-In-memory storage is the default and keeps temporary multiplayer state in the running backend process:
+Database storage retains active multiplayer state across backend restarts:
 
 ```text
 Room
@@ -686,7 +685,7 @@ Pause state
 Finishing order
 ```
 
-This requires a single backend instance; rooms are lost when that process restarts. The backend no longer connects to Redis, so Upstash request quotas do not apply.
+Active rooms expire after the configured `ROOM_TTL_SECONDS` (24 hours by default). The backend no longer connects to Redis, so Upstash request quotas do not apply. Use one backend instance for live games because action locks are local to the process.
 
 ## PostgreSQL
 
@@ -701,13 +700,7 @@ Finish time
 Room identifier
 ```
 
-In other words:
-
-```text
-Memory = what is happening now.
-
-PostgreSQL = what happened before.
-```
+The configured SQL database stores both live room state and completed matches.
 
 ---
 

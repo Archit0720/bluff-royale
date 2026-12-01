@@ -20,6 +20,7 @@ class TeenPattiRoom:
     creator_id: str
     players: list[TeenPattiPlayer] = field(default_factory=list)
     seat_users: dict[str, str] = field(default_factory=dict)
+    seat_profiles: dict[str, dict] = field(default_factory=dict)
     game: TeenPattiGame | None = None
     started_at: float = 0
     history_saved: bool = False
@@ -84,7 +85,7 @@ class TeenPattiManager:
         await self.store.touch_presence(self._key(room.id), player.id)
         return room, player
 
-    async def create(self, user_id, player_name):
+    async def create(self, user_id, player_name, profile=None):
         player_name = player_name.strip()
         if not player_name:
             raise ValueError("Player name cannot be empty.")
@@ -95,12 +96,13 @@ class TeenPattiManager:
             creator_id=user_id,
             players=[player],
             seat_users={player.id: user_id},
+            seat_profiles={player.id: profile or {}},
         )
         await self.save(room)
         await self.store.touch_presence(self._key(room.id), player.id)
         return room, player
 
-    async def join(self, room_id, user_id, player_name):
+    async def join(self, room_id, user_id, player_name, profile=None):
         key = self._key(room_id)
         async with self.store.room_lock(key):
             room = await self.get(room_id)
@@ -121,6 +123,7 @@ class TeenPattiManager:
             player = TeenPattiPlayer(secrets.token_urlsafe(12), player_name)
             room.players.append(player)
             room.seat_users[player.id] = user_id
+            room.seat_profiles[player.id] = profile or {}
             await self.save(room)
             await self.store.touch_presence(key, player.id)
             return player
@@ -284,6 +287,7 @@ class TeenPattiManager:
                 {
                     "id": player.id,
                     "name": player.name,
+                    "picture": room.seat_profiles.get(player.id, {}).get("picture"),
                     "coins": player.coins,
                     "folded": (
                         hand_players[player.id].folded

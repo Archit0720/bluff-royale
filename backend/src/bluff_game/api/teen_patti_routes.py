@@ -26,9 +26,11 @@ async def create_room(
     identity=Depends(current_identity),
 ):
     try:
+        profile = request.app.state.auth.profile(identity.user_id) or {}
         room, player = await manager(request).create(
             identity.user_id,
             body.player_name,
+            profile,
         )
         return {
             "game_id": room.id,
@@ -48,10 +50,12 @@ async def join_room(
     identity=Depends(current_identity),
 ):
     try:
+        profile = request.app.state.auth.profile(identity.user_id) or {}
         player = await manager(request).join(
             gid,
             identity.user_id,
             body.player_name,
+            profile,
         )
         return {
             "game_id": gid.upper(),

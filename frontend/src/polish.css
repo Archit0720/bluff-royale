@@ -153,6 +153,25 @@ button:disabled {
   letter-spacing: .18em;
 }
 
+.friend-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.friend-code-actions button {
+  min-height: 38px;
+  padding: 7px 10px;
+  font-size: 9px;
+}
+
+.friend-code-help {
+  margin: 8px 0 0;
+  color: #98a69d;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .friend-add-form {
   display: grid;
   gap: 8px;

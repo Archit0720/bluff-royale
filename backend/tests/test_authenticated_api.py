@@ -697,12 +697,21 @@ def test_teen_patti_show_fee_rejection_does_not_partially_debit_players():
 def test_teen_patti_private_hands_topup_limit_and_persisted_history(
     monkeypatch, tmp_path
 ):
-    host, _ = build_client(tmp_path / "teen-patti.sqlite", monkeypatch)
+    host, history = build_client(tmp_path / "teen-patti.sqlite", monkeypatch)
     guest = TestClient(host.app)
     stranger = TestClient(host.app)
     sign_in(host, "tp-host", "tp-host@example.test")
     sign_in(guest, "tp-guest", "tp-guest@example.test")
     sign_in(stranger, "tp-outsider", "tp-outsider@example.test")
+    with history.Session.begin() as session:
+        host_account = session.scalar(
+            select(User).where(User.google_sub == "tp-host")
+        )
+        guest_account = session.scalar(
+            select(User).where(User.google_sub == "tp-guest")
+        )
+        host_account.picture = "https://images.example.test/host.png"
+        guest_account.picture = "https://images.example.test/guest.png"
 
     account = host.get("/auth/me/profile")
     assert account.status_code == 200
@@ -738,6 +747,13 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
         headers={"Origin": ORIGIN},
     )
     assert joined.status_code == 200
+    room_players = host.get(f"/teen-patti/rooms/{game_id}").json()["players"]
+    assert {
+        player["name"]: player["picture"] for player in room_players
+    } == {
+        "Table Boss": "https://images.example.test/host.png",
+        "Guest": "https://images.example.test/guest.png",
+    }
     assert host.post(
         f"/teen-patti/rooms/{game_id}/start",
         json={"hands": 3},

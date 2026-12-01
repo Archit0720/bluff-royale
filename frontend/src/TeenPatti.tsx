@@ -45,12 +45,11 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
   async function refresh() {
     if (!session) return;
     const nextRoom = await api.teenPattiRoom(session.gameId);
+    const nextGame = nextRoom.status !== 'waiting'
+      ? await api.teenPattiState(session.gameId)
+      : null;
     setRoom(nextRoom);
-    if (nextRoom.status !== 'waiting') {
-      setGame(await api.teenPattiState(session.gameId));
-    } else {
-      setGame(null);
-    }
+    setGame(nextGame);
   }
 
   useEffect(() => {
@@ -178,7 +177,13 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
           {room.is_spectator && <p className="waiting-host">SPECTATING · PLAYERS’ HANDS STAY PRIVATE</p>}
           <div className="tp-lobby-seats">
             {room.players.map((player: any) => (
-              <article key={player.id}><span>{player.name.slice(0, 1).toUpperCase()}</span><b>{player.name}</b><small>{room.is_host && player.id === session.playerId ? 'HOST' : 'READY'} · {player.coins} COINS</small></article>
+              <article key={player.id}>
+                {player.picture
+                  ? <img className="tp-avatar" src={player.picture} alt="" referrerPolicy="no-referrer" />
+                  : <span>{player.name.slice(0, 1).toUpperCase()}</span>}
+                <b>{player.name}</b>
+                <small>{room.is_host && player.id === session.playerId ? 'HOST' : 'READY'} · {player.coins} COINS</small>
+              </article>
             ))}
             {Array.from({ length: Math.max(0, 8 - room.players.length) }).map((_, index) => <article className="tp-open-seat" key={index}><span>+</span><b>OPEN SEAT</b><small>WAITING</small></article>)}
           </div>
@@ -197,6 +202,18 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
             ? <p className="waiting-host">WAITING FOR THE HOST TO START</p>
             : null}
           <small>Three cards · 20 starting coins · three total free top-ups per match · no real-money play</small>
+          {error && <div className="err" role="alert">{error}</div>}
+        </section>
+      </main>
+    );
+  }
+
+  if (!game) {
+    return (
+      <main className="page tp-page">
+        <section className="tp-entry">
+          <h2>DEALING THE TABLE…</h2>
+          <p>Loading the game. Please wait a moment.</p>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>
@@ -288,7 +305,9 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
                 className={`tp-seat${player.id === game.current_player_id ? ' tp-active' : ''}${player.folded || player.eliminated ? ' tp-folded' : ''}`}
                 style={{ left: `${left}%`, top: `${top}%` }}
               >
-                <span>{player.name.slice(0, 1).toUpperCase()}</span>
+                {player.picture
+                  ? <img className="tp-avatar" src={player.picture} alt="" referrerPolicy="no-referrer" />
+                  : <span>{player.name.slice(0, 1).toUpperCase()}</span>}
                 <b>{player.id === session.playerId ? 'YOU' : player.name}</b>
                 <small>{player.eliminated ? 'SPECTATING' : player.folded ? 'FOLDED' : `${player.coins} COINS${player.seen ? ' · SEEN' : ' · BLIND'}`}</small>
               </article>

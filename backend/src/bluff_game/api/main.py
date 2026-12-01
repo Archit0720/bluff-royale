@@ -10,7 +10,7 @@ from ..config import (
 )
 from ..auth import AuthService
 from ..history import History
-from ..storage.room_store import MemoryRoomStore
+from ..storage.persistent_room_store import PersistentRoomStore
 from .manager import Manager
 from .routes import router
 from .auth_routes import router as auth_router
@@ -23,8 +23,8 @@ from .social_routes import router as social_router
 
 @asynccontextmanager
 async def lifespan(app):
-    store = MemoryRoomStore()
     history = History(DATABASE_URL)
+    store = PersistentRoomStore(history.engine)
     app.state.history = history
     app.state.auth = AuthService(history.Session, GOOGLE_CLIENT_ID)
     app.state.manager = Manager(store, history)
@@ -62,5 +62,5 @@ def health():
     return {
         "status": "ok",
         "version": "0.9.0",
-        "room_storage": "memory",
+        "room_storage": "database",
     }
