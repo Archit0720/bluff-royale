@@ -154,6 +154,42 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId"
     },
     {
+      "source": "/api/drawing-guess/rooms",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/:gameId/join",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/join"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/:gameId/start",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/start"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/:gameId/stroke",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/stroke"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/:gameId/clear",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/clear"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/:gameId/guess",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/guess"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/:gameId/rate",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/rate"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/:gameId/state",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/state"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/:gameId",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId"
+    },
+    {
       "source": "/api/social/me",
       "destination": "https://bluff-royale-kuuq.onrender.com/social/me"
     },
