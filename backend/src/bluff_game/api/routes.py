@@ -34,13 +34,19 @@ def fail(error):
 
 
 def state(room, player_id, presence):
-    data = room.game.visible_state(player_id)
+    if player_id is None:
+        data = room.game.spectator_state()
+    else:
+        data = room.game.visible_state(player_id)
     data["players"] = [
         {
             **item,
             "picture": getattr(room, "seat_profiles", {}).get(item["id"], {}).get("picture"),
             "presence": presence.get(item["id"], "online"),
             "on_hold": room.paused_by == item["id"],
+            "forfeited": bool(
+                room.game and item["id"] in room.game.forfeited_players
+            ),
         }
         for item in data["players"]
     ]
@@ -96,16 +102,17 @@ async def room(
 ):
     try:
         service = manager(request)
-        game_room = await service.get_for_user(gid, identity.user_id)
-        player = service.player_for_user(game_room, identity.user_id)
+        game_room, player = await service.get_for_room_user(gid, identity.user_id)
         presence = await service.store.room_presence(game_room.id)
+        spectators = getattr(game_room, "spectators", {})
         return {
             "game_id": game_room.id,
             "status": game_room.status,
             "paused": game_room.paused,
-            "is_host": game_room.creator_id == identity.user_id,
+            "is_host": player is not None and game_room.creator_id == identity.user_id,
+            "is_spectator": player is None,
             "deck_count": getattr(game_room, "deck_count", 1),
-            "player_id": player.id,
+            "player_id": player.id if player else None,
             "players": [
                 {
                     "id": item.id,
@@ -114,8 +121,17 @@ async def room(
                     "picture": getattr(game_room, "seat_profiles", {}).get(item.id, {}).get("picture"),
                     "presence": presence.get(item.id, "online"),
                     "on_hold": game_room.paused_by == item.id,
+                    "forfeited": bool(
+                        game_room.game
+                        and item.id in game_room.game.forfeited_players
+                    ),
                 }
                 for item in game_room.players
+            ],
+            "spectators": [
+                profile.get("display_name", "Player")
+                for user_id, profile in spectators.items()
+                if presence.get(f"spectator:{user_id}") == "online"
             ],
             "recent_emotes": await service.store.recent_emotes(game_room.id),
         }
@@ -206,6 +222,42 @@ async def join(
         raise fail(error) from error
 
 
+@router.post("/{gid}/spectate")
+async def spectate(
+    gid: str,
+    request: Request,
+    identity=Depends(current_identity),
+):
+    try:
+        profile = request.app.state.auth.profile(identity.user_id) or {}
+        game_room = await manager(request).spectate(
+            gid,
+            identity.user_id,
+            profile,
+        )
+        return {
+            "game_id": game_room.id,
+            "status": game_room.status,
+            "spectating": True,
+        }
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
+@router.post("/{gid}/spectate/leave")
+async def leave_spectating(
+    gid: str,
+    body: ActionRequest,
+    request: Request,
+    identity=Depends(current_identity),
+):
+    try:
+        await manager(request).remove_spectator(gid, identity.user_id)
+        return {"left": True}
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
 @router.post("/{gid}/start")
 async def start(
     gid: str,
@@ -230,11 +282,29 @@ async def private_state(
 ):
     try:
         service = manager(request)
-        game_room = await service.get_for_user(gid, identity.user_id)
-        player = service.player_for_user(game_room, identity.user_id)
+        game_room, player = await service.get_for_room_user(gid, identity.user_id)
         active_game(game_room)
         presence = await service.store.room_presence(game_room.id)
-        return state(game_room, player.id, presence)
+        return state(game_room, player.id if player else None, presence)
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
+@router.post("/{gid}/players/{player_id}/kick")
+async def kick_player(
+    gid: str,
+    player_id: str,
+    body: ActionRequest,
+    request: Request,
+    identity=Depends(current_identity),
+):
+    try:
+        game_room = await manager(request).kick(gid, player_id, identity.user_id)
+        return {
+            "game_id": game_room.id,
+            "status": game_room.status,
+            "kicked_player_id": player_id,
+        }
     except (KeyError, PermissionError, ValueError, RuntimeError) as error:
         raise fail(error) from error
 

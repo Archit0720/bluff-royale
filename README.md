@@ -249,14 +249,14 @@ When only one player remains, that player receives the final position.
 
 ---
 
-# ⏱ 40-Second Turn Clock
+# ⏱ 25-Second Turn Clock
 
-Every player receives **40 seconds** to act.
+Every player receives **25 seconds** to act.
 
 During an active round:
 
 ```text
-40 → 39 → 38 → ... → 1 → 0
+25 → 24 → 23 → ... → 1 → 0
 ```
 
 A timeout becomes an automatic skip.
@@ -273,6 +273,10 @@ If the opening player times out:
 ```text
 GAME PAUSED
 ```
+
+## Spectating and room controls
+
+Signed-in users can enter a room code as a spectator before or after the game starts. Spectators appear in the lobby and can follow the public table state, but never receive a player's hand or game actions. Room hosts can remove players before the game starts; removing a player during a game forfeits their seat and cards. Rooms support up to eight players.
 
 The table can then be resumed.
 
@@ -498,7 +502,7 @@ Configure the development environment:
 ```text
 DATABASE_URL=sqlite:///./bluff_history.db
 
-TURN_SECONDS=40
+TURN_SECONDS=25
 ROOM_TTL_SECONDS=86400
 
 FRONTEND_URL=http://localhost:5173

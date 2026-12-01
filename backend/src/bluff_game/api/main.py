@@ -31,7 +31,7 @@ async def lifespan(app):
 
 app = FastAPI(
     title="Bluff Royale API",
-    version="0.7.0",
+    version="0.8.0",
     lifespan=lifespan,
 )
 
@@ -55,6 +55,6 @@ app.include_router(feedback_router)
 def health():
     return {
         "status": "ok",
-        "version": "0.7.0",
+        "version": "0.8.0",
         "room_storage": "memory",
     }

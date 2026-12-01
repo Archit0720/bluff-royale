@@ -916,3 +916,124 @@ input:focus-visible,
     font-size: 16px;
   }
 }
+
+.menu .home-extras {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(100%, 550px);
+}
+
+.spectate-button {
+  min-height: 46px;
+  border: 1px solid #536a59;
+  background: #102017;
+  color: #e8d7a4;
+  font-weight: 800;
+  letter-spacing: .06em;
+}
+
+.spectate-button:disabled,
+.kick-player:disabled,
+.host-kick-bar button:disabled {
+  cursor: wait;
+  opacity: .5;
+}
+
+.spectator-lobby {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid #3c5946;
+  border-radius: 5px;
+  background: #0a1710;
+  text-align: left;
+}
+
+.spectator-lobby b,
+.host-kick-bar > b {
+  color: #e8c66d;
+  font-size: 10px;
+  letter-spacing: .14em;
+}
+
+.spectator-lobby span {
+  color: #aab6ad;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.kick-player {
+  min-height: 30px;
+  margin-top: 9px;
+  padding: 5px 9px;
+  border: 1px solid #754440;
+  border-radius: 3px;
+  background: #351a17;
+  color: #f0aaa0;
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: .08em;
+}
+
+.seat.forfeited {
+  border-color: #754440;
+  opacity: .55;
+}
+
+.seat.forfeited .seat-avatar {
+  filter: grayscale(1);
+}
+
+.host-kick-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #423623;
+  background: #080e0a;
+}
+
+.host-kick-bar > b {
+  margin-right: 4px;
+}
+
+.host-kick-bar button {
+  min-height: 30px;
+  padding: 5px 9px;
+  border: 1px solid #754440;
+  border-radius: 3px;
+  background: #351a17;
+  color: #f0aaa0;
+  font-size: 9px;
+  font-weight: 850;
+}
+
+.spectating-notice {
+  margin: 16px 0;
+  color: #e8c66d !important;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .1em;
+}
+
+@media (max-width: 760px) {
+  .menu .home-extras {
+    grid-column: 1;
+  }
+
+  .host-kick-bar {
+    gap: 5px;
+    padding: 7px 8px;
+  }
+
+  .host-kick-bar > b {
+    width: 100%;
+    text-align: center;
+  }
+
+  .host-kick-bar button {
+    flex: 1 1 auto;
+  }
+}

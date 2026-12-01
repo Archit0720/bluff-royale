@@ -42,6 +42,18 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/games/:gameId/join"
     },
     {
+      "source": "/api/games/:gameId/spectate/leave",
+      "destination": "https://bluff-royale-kuuq.onrender.com/games/:gameId/spectate/leave"
+    },
+    {
+      "source": "/api/games/:gameId/spectate",
+      "destination": "https://bluff-royale-kuuq.onrender.com/games/:gameId/spectate"
+    },
+    {
+      "source": "/api/games/:gameId/players/:playerId/kick",
+      "destination": "https://bluff-royale-kuuq.onrender.com/games/:gameId/players/:playerId/kick"
+    },
+    {
       "source": "/api/games/:gameId/start",
       "destination": "https://bluff-royale-kuuq.onrender.com/games/:gameId/start"
     },

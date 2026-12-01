@@ -46,6 +46,10 @@ export const api = {
     post('/games', { player_name, deck_count }),
   join: (gameId: string, player_name: string) =>
     post(`/games/${gameId}/join`, { player_name }),
+  spectate: (gameId: string) => post(`/games/${gameId}/spectate`, {}),
+  leaveSpectating: (gameId: string) => post(`/games/${gameId}/spectate/leave`, {}),
+  kick: (gameId: string, playerId: string) =>
+    post(`/games/${gameId}/players/${playerId}/kick`, {}),
   room: (gameId: string) => q(`/games/${gameId}`),
   start: (gameId: string) => post(`/games/${gameId}/start`),
   state: (gameId: string, _playerId?: string) => q(`/games/${gameId}/state`),

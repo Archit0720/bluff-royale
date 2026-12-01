@@ -23,6 +23,7 @@ class Room:
     history_saved: bool = False
     seat_users: dict[str, str] = field(default_factory=dict)
     seat_profiles: dict[str, dict] = field(default_factory=dict)
+    spectators: dict[str, dict] = field(default_factory=dict)
     deck_count: int = 1
 
     @property
@@ -51,6 +52,17 @@ class Manager:
         await self.store.touch_presence(room.id, player.id)
         return room
 
+    async def get_for_room_user(self, gid, user_id):
+        room = await self.get(gid)
+        if user_id in getattr(room, "spectators", {}):
+            await self.apply_timeout(room)
+            await self.store.touch_presence(room.id, f"spectator:{user_id}")
+            return room, None
+        player = self.player_for_user(room, user_id)
+        await self.apply_timeout(room)
+        await self.store.touch_presence(room.id, player.id)
+        return room, player
+
     def player_for_user(self, room, user_id):
         seat_users = getattr(room, "seat_users", {})
         player_id = next(
@@ -63,6 +75,8 @@ class Manager:
         )
         if player is None:
             raise PermissionError("You are not a member of this room.")
+        if room.game and player_id in room.game.forfeited_players:
+            raise PermissionError("You were removed from this game by the host.")
         return player
 
     async def create(self, name, user_id, profile=None, deck_count=1):
@@ -95,7 +109,9 @@ class Manager:
                 raise RuntimeError("This legacy room cannot be joined after sign-in was added.")
             if room.game:
                 raise RuntimeError("Game already started.")
-            if len(room.players) >= 6:
+            if user_id in getattr(room, "spectators", {}):
+                raise ValueError("Leave spectator mode before joining as a player.")
+            if len(room.players) >= 8:
                 raise ValueError("Room is full.")
             if user_id in room.seat_users.values():
                 raise ValueError("You already have a seat in this room.")
@@ -110,6 +126,60 @@ class Manager:
             await self.save(room)
             await self.store.touch_presence(room.id, player.id)
             return player
+
+    async def spectate(self, gid, user_id, profile=None):
+        async with self.store.room_lock(gid.upper()):
+            room = await self.get(gid)
+            if any(uid == user_id for uid in getattr(room, "seat_users", {}).values()):
+                raise ValueError("You already have a player seat in this room.")
+            room.spectators[user_id] = profile or {}
+            await self.save(room)
+            await self.store.touch_presence(room.id, f"spectator:{user_id}")
+            return room
+
+    async def kick(self, gid, player_id, host_user_id):
+        async with self.store.room_lock(gid.upper()):
+            room = await self.get(gid)
+            self.player_for_user(room, host_user_id)
+            if room.creator_id != host_user_id:
+                raise PermissionError("Only the room host can remove players.")
+            target = next((item for item in room.players if item.id == player_id), None)
+            if target is None:
+                raise KeyError("Player not found.")
+            if room.seat_users.get(player_id) == host_user_id:
+                raise ValueError("The host cannot remove themselves.")
+
+            if room.game is None:
+                room.players.remove(target)
+                room.seat_users.pop(player_id, None)
+                room.seat_profiles.pop(player_id, None)
+            else:
+                room.game.forfeit(player_id)
+                if room.game.status == GameStatus.FINISHED:
+                    self.history.save(room)
+                else:
+                    self.reset_timer(room)
+
+            await self.store.mark_left(room.id, player_id)
+            await self.store.publish_emote(
+                room.id,
+                {
+                    "player_id": player_id,
+                    "kind": "system",
+                    "system_event": "kick",
+                    "created_at": time.time(),
+                },
+            )
+            await self.save(room)
+            return room
+
+    async def remove_spectator(self, gid, user_id):
+        async with self.store.room_lock(gid.upper()):
+            room = await self.get(gid)
+            if getattr(room, "spectators", {}).pop(user_id, None) is None:
+                raise PermissionError("You are not spectating this room.")
+            await self.store.mark_left(room.id, f"spectator:{user_id}")
+            await self.save(room)
 
     async def leave(self, room, player_id, user_id):
         self.player_for_user(room, user_id)

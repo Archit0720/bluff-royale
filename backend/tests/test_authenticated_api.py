@@ -15,6 +15,8 @@ from bluff_game.history import History, Match
 from bluff_game.api.auth_routes import router as auth_router
 from bluff_game.api.manager import Manager
 from bluff_game.api.routes import router as game_router
+from bluff_game.config import TURN_SECONDS
+from bluff_game.game import BluffGame
 from bluff_game.player import Player
 from bluff_game.storage.room_store import MemoryRoomStore
 
@@ -434,3 +436,159 @@ def test_concurrent_host_start_deals_once(monkeypatch, tmp_path):
     assert first.game is second.game
     assert first.turn_deadline == second.turn_deadline
     assert first.game.status.value == "playing"
+
+
+def test_spectator_can_watch_waiting_and_started_room_without_a_hand(
+    monkeypatch, tmp_path
+):
+    host, _ = build_client(tmp_path / "spectators.sqlite", monkeypatch)
+    guest = TestClient(host.app)
+    spectator = TestClient(host.app)
+    sign_in(host, "spectator-host", "host@example.test")
+    sign_in(guest, "spectator-player", "player@example.test")
+    sign_in(spectator, "spectator-viewer", "viewer@example.test")
+
+    created = host.post(
+        "/games",
+        json={"player_name": "Host"},
+        headers={"Origin": ORIGIN},
+    ).json()
+    game_id = created["game_id"]
+    guest.post(
+        f"/games/{game_id}/join",
+        json={"player_name": "Player"},
+        headers={"Origin": ORIGIN},
+    )
+
+    joined = spectator.post(
+        f"/games/{game_id}/spectate",
+        json={},
+        headers={"Origin": ORIGIN},
+    )
+    assert joined.status_code == 200
+    assert joined.json()["status"] == "waiting"
+    lobby = spectator.get(f"/games/{game_id}")
+    assert lobby.status_code == 200
+    assert lobby.json()["is_spectator"] is True
+    assert lobby.json()["spectators"] == ["Player"]
+    cannot_take_player_seat = spectator.post(
+        f"/games/{game_id}/join",
+        json={"player_name": "Viewer"},
+        headers={"Origin": ORIGIN},
+    )
+    assert cannot_take_player_seat.status_code == 409
+    assert spectator.get(f"/games/{game_id}/state").status_code == 409
+
+    assert host.post(
+        f"/games/{game_id}/start",
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    public_state = spectator.get(f"/games/{game_id}/state")
+    assert public_state.status_code == 200
+    assert "your_hand" not in public_state.json()
+    assert public_state.json()["available_actions"] == []
+    assert public_state.json()["spectating"] is True
+
+    assert spectator.post(
+        f"/games/{game_id}/spectate/leave",
+        json={},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    assert spectator.get(f"/games/{game_id}").status_code == 403
+
+
+def test_host_can_kick_before_and_during_game_only(monkeypatch, tmp_path):
+    host, history = build_client(tmp_path / "kicks.sqlite", monkeypatch)
+    guest = TestClient(host.app)
+    third = TestClient(host.app)
+    sign_in(host, "kick-host", "host@example.test")
+    sign_in(guest, "kick-guest", "guest@example.test")
+    sign_in(third, "kick-third", "third@example.test")
+
+    created = host.post(
+        "/games",
+        json={"player_name": "Host"},
+        headers={"Origin": ORIGIN},
+    ).json()
+    game_id = created["game_id"]
+    guest.post(
+        f"/games/{game_id}/join",
+        json={"player_name": "Guest"},
+        headers={"Origin": ORIGIN},
+    )
+    host_room = host.get(f"/games/{game_id}").json()
+    guest_id = next(
+        player["id"] for player in host_room["players"]
+        if player["name"] == "Guest"
+    )
+
+    denied = guest.post(
+        f"/games/{game_id}/players/{created['player_id']}/kick",
+        json={},
+        headers={"Origin": ORIGIN},
+    )
+    assert denied.status_code == 403
+    removed = host.post(
+        f"/games/{game_id}/players/{guest_id}/kick",
+        json={},
+        headers={"Origin": ORIGIN},
+    )
+    assert removed.status_code == 200
+    assert all(
+        player["id"] != guest_id
+        for player in host.get(f"/games/{game_id}").json()["players"]
+    )
+
+    rejoined = guest.post(
+        f"/games/{game_id}/join",
+        json={"player_name": "Guest"},
+        headers={"Origin": ORIGIN},
+    ).json()
+    third_joined = third.post(
+        f"/games/{game_id}/join",
+        json={"player_name": "Third"},
+        headers={"Origin": ORIGIN},
+    ).json()
+    assert host.post(
+        f"/games/{game_id}/start",
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+
+    target_id = rejoined["player_id"]
+    kicked = host.post(
+        f"/games/{game_id}/players/{target_id}/kick",
+        json={},
+        headers={"Origin": ORIGIN},
+    )
+    assert kicked.status_code == 200
+    after_state = host.get(f"/games/{game_id}/state").json()
+    assert after_state["status"] == "playing"
+    assert after_state["current_player_id"] != target_id
+    target = next(player for player in after_state["players"] if player["id"] == target_id)
+    assert target["forfeited"] is True
+    assert guest.get(f"/games/{game_id}").status_code == 403
+    assert host.app.state.manager.store.data[game_id].game.event_log[-1]["type"] == "forfeit"
+
+    finished = host.post(
+        f"/games/{game_id}/players/{third_joined['player_id']}/kick",
+        json={},
+        headers={"Origin": ORIGIN},
+    )
+    assert finished.status_code == 200
+    assert finished.json()["status"] == "finished"
+    assert host.app.state.manager.store.data[game_id].history_saved is True
+    assert len(history.by_user(host.app.state.manager.store.data[game_id].seat_users[
+        created["player_id"]
+    ])) == 1
+
+
+def test_eight_player_deal_and_25_second_turn_default():
+    players = [Player(str(index), f"Player {index}") for index in range(8)]
+    game = BluffGame(players)
+    game.start(seed=23)
+
+    assert game.status.value == "playing"
+    assert len(game.players) == 8
+    assert sum(player.card_count for player in game.players) == 52
+    assert max(player.card_count for player in game.players) == 7
+    assert TURN_SECONDS == 25

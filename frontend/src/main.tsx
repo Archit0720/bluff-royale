@@ -18,7 +18,7 @@ type Screen =
   | 'guide'
   | 'lobby'
   | 'game';
-type Session = { gameId: string; playerId: string; name: string };
+type Session = { gameId: string; playerId: string; name: string; spectating?: boolean };
 type Profile = { display_name: string; picture: string | null };
 type EmoteName = 'laugh' | 'wow' | 'clap' | 'heart' | 'bluff' | 'cool' | 'fire' | 'crown' | 'eyes' | 'sweat' | 'shrug';
 type DialogueName =
@@ -59,20 +59,20 @@ const emotePopupSymbols: Record<string, string> = {
 };
 const ord = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
 const dialogueOptions: { name: DialogueName; label: string }[] = [
-  { name: 'arre_bhai', label: 'Itna confidence toh LIC agent mein bhi nahi, bhai.' },
-  { name: 'kya_scene', label: 'Cards tumhare hain ya fanfiction likh rahe ho?' },
-  { name: 'filmi_bluff', label: 'Bluff ka interval hua kya? Picture abhi baaki hai.' },
-  { name: 'chai_break', label: 'Chai meri taraf, pehle sach ka cup bhar.' },
-  { name: 'seedha_bol', label: 'Seedha bol, warna cards ki press conference karwaun?' },
-  { name: 'wah_ustad', label: 'Ustaad, cards khele ho ya press conference?' },
-  { name: 'dimaag_laga', label: 'Story mein holes zyada hain, dimaag laga raha hoon.' },
-  { name: 'jugaad_pro', label: 'Jugaad mast, par proof kidhar hai, bhai?' },
-  { name: 'balle_balle', label: 'Full paisa vasool nautanki, balle balle!' },
-  { name: 'shabaash_sher', label: 'Sher ho ya WhatsApp forward ka fact-check pending?' },
-  { name: 'rangey_haath', label: 'Rangey haath pakde gaye; excuse kaun sa hai?' },
-  { name: 'kya_baat', label: 'Jhooth bhi premium quality ka bolte ho, kya baat!' },
-  { name: 'boss_move', label: 'Boss move tha ya bas hawa tight kar rahe ho?' },
-  { name: 'scene_set', label: 'Scene set hai; interval ke baad pakde jaoge.' },
+  { name: 'arre_bhai', label: 'Bhai, confidence full… cards ka attendance zero.' },
+  { name: 'kya_scene', label: 'Kya scene hai? Haath mein patte ya bas plot twist?' },
+  { name: 'filmi_bluff', label: 'Picture abhi baaki hai, bluffbaaz!' },
+  { name: 'chai_break', label: 'Chai thandi ho jaayegi, sach bol de.' },
+  { name: 'seedha_bol', label: 'Seedha bol, warna cards gawahi denge.' },
+  { name: 'wah_ustad', label: 'Ustaad, chaal hai ya hawa mein teer?' },
+  { name: 'dimaag_laga', label: 'Dimaag laga raha hoon; kahaani mein logic missing hai.' },
+  { name: 'jugaad_pro', label: 'Jugaad toh solid, par proof kidhar hai?' },
+  { name: 'balle_balle', label: 'Arre wah, full nautanki with extra confidence!' },
+  { name: 'shabaash_sher', label: 'Sher ban raha hai, ab cards bhi dikha de.' },
+  { name: 'rangey_haath', label: 'Rangey haath pakde gaye, ab bahana mat banana.' },
+  { name: 'kya_baat', label: 'Jhooth ki delivery fast, logic ki delivery pending.' },
+  { name: 'boss_move', label: 'Boss move… ya bas boss-level overacting?' },
+  { name: 'scene_set', label: 'Scene set hai, ab cards ka parda uthao!' },
 ];
 const SESSION_RETRY_DELAYS = [0, 1500, 3000, 6000, 10000, 15000, 15000, 15000];
 
@@ -130,6 +130,8 @@ function describeEvent(event: any, players: any[]) {
       return { title: 'BACK IN PLAY', detail: `${nameOf(event.player_id)} resumed the game.`, result: false };
     case 'leave':
       return { title: `${nameOf(event.player_id)} LEFT THE TABLE`, detail: 'Their seat remains visible for the rest of the match.', result: false };
+    case 'forfeit':
+      return { title: `${nameOf(event.player_id)} WAS REMOVED`, detail: 'The host removed this player; the game continues.', result: false };
     case 'timeout_pause':
       return { title: 'TABLE ON HOLD', detail: 'The turn timed out. The game is paused.', result: false };
     case 'finished':
@@ -177,6 +179,22 @@ function App() {
   const latestReactionAt = useRef<number | null>(null);
   const reactionPopupTimer = useRef<number | null>(null);
   const latestGameEvent = game?.recent_events?.[game.recent_events.length - 1];
+
+  async function leaveSpectating() {
+    if (!session?.spectating) return;
+    setBusy(true);
+    try {
+      await api.leaveSpectating(session.gameId);
+      setSession(null);
+      setRoom(null);
+      setGame(null);
+      setScreen('menu');
+    } catch (cause) {
+      await handleRequestError(cause);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     api.recordVisit().catch((cause) => {
@@ -229,8 +247,8 @@ function App() {
       ? dialogueOptions.find((option) => option.name === newest.dialogue)?.label
       : newest.kind === 'custom'
         ? newest.custom_text
-        : newest.kind === 'system' && newest.system_event === 'leave'
-          ? 'LEFT THE TABLE'
+        : newest.kind === 'system'
+          ? newest.system_event === 'kick' ? 'REMOVED BY HOST' : 'LEFT THE TABLE'
           : emotePopupSymbols[newest.emote];
     setReactionPopup({ key, name, text: text || 'Reacted' });
     if (reactionPopupTimer.current !== null) window.clearTimeout(reactionPopupTimer.current);
@@ -323,7 +341,9 @@ function App() {
     if (nextRoom.status !== 'waiting') {
       const nextGame = await api.state(session.gameId, session.playerId);
       setGame(nextGame);
-      if (nextRoom.status === 'playing' && screen === 'lobby') setScreen('game');
+      if (screen === 'lobby') setScreen('game');
+    } else {
+      setGame(null);
     }
   }
 
@@ -645,7 +665,7 @@ function App() {
             <article><b>03</b><h3>CALL THE LIE</h3><p>Only the latest contribution is revealed. If it was false, that player takes the entire accumulated pile. If it was true, the challenger takes everything.</p></article>
             <article><b>04</b><h3>SKIPS</h3><p>A new play resets skips. In a two-player round, the other player's skip returns control to the contributor, who may add cards or close the round. With 3+ active players, when every other active player skips, discard the pile and let the latest contributor open a new round.</p></article>
             <article><b>05</b><h3>FINISH</h3><p>Empty your hand to finish. Your final play remains challengeable. Finished players leave turn rotation and the remaining players continue for positions.</p></article>
-            <article><b>40</b><h3>SECONDS</h3><p>Every turn has 40 seconds. Ordinary active-turn timeouts become skips. If a new-round starter times out before playing, or control returns to a contributor in a two-player round, the game pauses instead of choosing cards for them.</p></article>
+            <article><b>25</b><h3>SECONDS</h3><p>Every turn has 25 seconds. Ordinary active-turn timeouts become skips. If a new-round starter times out before playing, or control returns to a contributor in a two-player round, the game pauses instead of choosing cards for them.</p></article>
           </div>
         </section>
       </main>
@@ -737,9 +757,14 @@ function App() {
           <button className="dark" disabled={!name.trim() || code.length < 5 || busy} onClick={() => void run(async () => {
             saveName();
             const joined = await api.join(code, name);
-            setSession({ gameId: joined.game_id, playerId: joined.player_id, name: joined.player_name });
+            setSession({ gameId: joined.game_id, playerId: joined.player_id, name: joined.player_name, spectating: false });
             setScreen('lobby');
           })}>JOIN TABLE</button>
+          <button className="spectate-button" disabled={code.length < 5 || busy} onClick={() => void run(async () => {
+            const joined = await api.spectate(code);
+            setSession({ gameId: joined.game_id, playerId: '', name, spectating: true });
+            setScreen(joined.status === 'waiting' ? 'lobby' : 'game');
+          })}>JOIN AS SPECTATOR</button>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>
@@ -749,31 +774,46 @@ function App() {
   if (screen === 'lobby' && session) {
     return (
       <main className="page casino">
-        {back}{accountChip()}
+        {session.spectating ? (
+          <button className="back" disabled={busy} onClick={() => void leaveSpectating()}>← LEAVE SPECTATING</button>
+        ) : back}{accountChip()}
         <section className="lobby">
           <span className="eyebrow">PRIVATE TABLE</span>
           <h2>{session.gameId}</h2>
           <p>Invite players with this room code</p>
           <div className="seats">
             {room?.players.map((player: any, index: number) => (
-              <div className="seat" key={player.id}>
+              <div className={`seat${player.forfeited ? ' forfeited' : ''}`} key={player.id}>
                 <div className="seat-avatar">{player.picture ? <img src={player.picture} alt="" referrerPolicy="no-referrer" /> : player.name[0]?.toUpperCase()}</div>
                 <b>{player.name}</b>
-                <small>{player.on_hold ? 'ON HOLD' : player.presence === 'left' ? 'LEFT' : index === 0 ? 'HOST' : 'READY'}</small>
+                <small>{player.forfeited ? 'REMOVED' : player.on_hold ? 'ON HOLD' : player.presence === 'left' ? 'LEFT' : index === 0 ? 'HOST' : 'READY'}</small>
+                {room?.is_host && player.id !== session.playerId && !player.forfeited && (
+                  <button className="kick-player" type="button" disabled={busy} onClick={() => {
+                    if (window.confirm(`Remove ${player.name} from this room?`)) {
+                      void run(() => api.kick(session.gameId, player.id));
+                    }
+                  }}>REMOVE</button>
+                )}
               </div>
             ))}
-            {Array.from({ length: Math.max(0, 6 - (room?.players.length || 0)) }).map((_, index) => (
+            {Array.from({ length: Math.max(0, 8 - (room?.players.length || 0)) }).map((_, index) => (
               <div className="seat vacant" key={index}><div>+</div><b>OPEN SEAT</b><small>WAITING</small></div>
             ))}
           </div>
-          {room?.is_host ? (
+          <div className="spectator-lobby" aria-live="polite">
+            <b>SPECTATOR LOBBY</b>
+            <span>{room?.spectators?.length ? room.spectators.join(' · ') : 'No spectators yet'}</span>
+          </div>
+          {session.spectating ? (
+            <p className="waiting-host" role="status">SPECTATING · WAITING FOR THE HOST TO START</p>
+          ) : room?.is_host ? (
             <button className="gold" disabled={(room?.players.length || 0) < 2 || busy} onClick={() => void run(() => api.start(session.gameId))}>
               {busy ? 'STARTING…' : `START GAME · ${room?.deck_count || 1} ${(room?.deck_count || 1) === 1 ? 'DECK' : 'DECKS'}`}
             </button>
           ) : (
             <p className="waiting-host" role="status">WAITING FOR THE HOST TO START</p>
           )}
-          <small>{room?.deck_count || 1} {(room?.deck_count || 1) === 1 ? 'deck' : 'decks'} · A♠ decides who opens the first round</small>
+          <small>{room?.deck_count || 1} {(room?.deck_count || 1) === 1 ? 'deck' : 'decks'} · up to 8 seats · 25-second turns · A♠ opens</small>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>
@@ -784,6 +824,9 @@ function App() {
     if (game.status === 'finished') {
       return (
         <main className="page casino">
+          {session.spectating ? (
+            <button className="back" disabled={busy} onClick={() => void leaveSpectating()}>← LEAVE SPECTATING</button>
+          ) : null}
           {accountChip()}
           <section className="results">
             <span className="eyebrow">FINAL TABLE</span><h2>STANDINGS</h2>
@@ -800,13 +843,22 @@ function App() {
               );
             })}
             <p className="leader-caption">The cards have spoken. The table remembers.</p>
-            <button className="gold" onClick={() => { setSession(null); setRoom(null); setGame(null); setScreen('menu'); }}>RETURN TO MENU</button>
+            <button className="gold" onClick={() => {
+              if (session.spectating) {
+                void leaveSpectating();
+              } else {
+                setSession(null);
+                setRoom(null);
+                setGame(null);
+                setScreen('menu');
+              }
+            }}>{session.spectating ? 'LEAVE SPECTATING' : 'RETURN TO MENU'}</button>
           </section>
         </main>
       );
     }
 
-    const turn = game.current_player_id === session.playerId;
+    const turn = !session.spectating && game.current_player_id === session.playerId;
     const starter = turn && game.current_rank === null;
     const emoteOptions: { name: EmoteName; symbol: string; label: string }[] = [
       { name: 'laugh', symbol: '😂', label: 'Laugh' },
@@ -835,7 +887,11 @@ function App() {
           <div className="smallbrand">♠ BLUFF ROYALE</div>
           <div>TABLE <b>{session.gameId}</b></div>
           {accountChip()}
-          <button onClick={() => void run(() => game.paused ? api.resume(session.gameId, session.playerId) : api.pause(session.gameId, session.playerId))}>{game.paused ? '▶ RESUME' : 'Ⅱ PAUSE'}</button>
+          {session.spectating ? (
+            <button onClick={() => void leaveSpectating()}>← LEAVE SPECTATING</button>
+          ) : (
+            <button onClick={() => void run(() => game.paused ? api.resume(session.gameId, session.playerId) : api.pause(session.gameId, session.playerId))}>{game.paused ? '▶ RESUME' : 'Ⅱ PAUSE'}</button>
+          )}
         </header>
         <RoyaleTable game={game} playerId={session.playerId} motion={motion} />
         {tableAnnouncement && (
@@ -849,16 +905,30 @@ function App() {
             <b>{reactionPopup.name}</b>
           </div>
         )}
+        {room?.is_host && !session.spectating && (
+          <section className="host-kick-bar" aria-label="Host player controls">
+            <b>HOST CONTROLS</b>
+            {game.players.filter((player: any) => player.id !== session.playerId && !player.forfeited && !player.position).map((player: any) => (
+              <button key={player.id} type="button" disabled={busy} onClick={() => {
+                if (window.confirm(`Remove ${player.name} from this game? They will forfeit.`)) {
+                  void run(() => api.kick(session.gameId, player.id));
+                }
+              }}>REMOVE {player.name}</button>
+            ))}
+          </section>
+        )}
         <section className="hud">
           <div className="message">
-            {game.paused ? <><b>TABLE ON HOLD</b><span>{game.players.find((player: any) => player.id === game.paused_by)?.name || 'The table'} paused the game.</span></> : starter ? <><b>YOU OPEN THE ROUND</b><span>Choose the rank you want everyone to claim.</span></> : turn ? <><b>YOUR MOVE</b><span>Play, challenge the latest claim, or skip.</span></> : <><b>{game.players.find((player: any) => player.id === game.current_player_id)?.name}'S TURN</b><span>Watch the table. Remember every claim.</span></>}
+            {session.spectating ? <><b>SPECTATING TABLE {session.gameId}</b><span>Players’ hands are hidden. Enjoy the show.</span></> : game.paused ? <><b>TABLE ON HOLD</b><span>{game.players.find((player: any) => player.id === game.paused_by)?.name || 'The table'} paused the game.</span></> : starter ? <><b>YOU OPEN THE ROUND</b><span>Choose the rank you want everyone to claim.</span></> : turn ? <><b>YOUR MOVE</b><span>Play, challenge the latest claim, or skip.</span></> : <><b>{game.players.find((player: any) => player.id === game.current_player_id)?.name}'S TURN</b><span>Watch the table. Remember every claim.</span></>}
           </div>
           {starter && <div className="rankbar">{R.map((item) => <button key={item} className={item === rank ? 'selected' : ''} onClick={() => setRank(item)}>{item}</button>)}</div>}
-          <div className="cards">{game.your_hand.map((card: string, index: number) => {
+          {session.spectating ? (
+            <p className="spectating-notice">SPECTATING · Players’ hands are hidden</p>
+          ) : <div className="cards">{game.your_hand.map((card: string, index: number) => {
             const suit = card.slice(-1);
             return <button key={`${card}-${index}`} disabled={!turn || game.paused} onClick={() => toggleCard(index)} className={`${'HD'.includes(suit) ? 'red' : ''} ${selected.includes(index) ? 'picked' : ''}`}><span>{card.slice(0, -1)}</span><b>{sym[suit]}</b></button>;
-          })}</div>
-          <div className="actions">
+          })}</div>}
+          {!session.spectating && <div className="actions">
             <button className="playbtn" disabled={!turn || game.paused || !selected.length} onClick={() => void run(async () => {
               await api.play(session.gameId, session.playerId, selected, starter ? rank : undefined);
               setSelected([]);
@@ -866,8 +936,8 @@ function App() {
             {game.available_actions.includes('challenge') && <button className="bluff" disabled={game.paused} onClick={() => void run(() => api.challenge(session.gameId, session.playerId))}>CALL BLUFF</button>}
             {game.available_actions.includes('skip') && <button className="skip" disabled={game.paused} onClick={() => void run(() => api.skip(session.gameId, session.playerId))}>SKIP</button>}
             {game.available_actions.includes('close_round') && <button className="skip" disabled={game.paused} onClick={() => void run(() => api.closeRound(session.gameId, session.playerId))}>CLOSE ROUND</button>}
-          </div>
-          <div className="emote-bar" aria-label="Send an emote">
+          </div>}
+          {!session.spectating && <div className="emote-bar" aria-label="Send an emote">
             {emoteOptions.map((option) => (
               <button
                 key={option.name}
@@ -880,7 +950,7 @@ function App() {
                 {option.symbol}
               </button>
             ))}
-          </div>
+          </div>}
           <section className="table-chat" aria-label="Table chat and reactions">
             <div className="table-chat-heading"><b>TABLE CHAT</b><span>LAST FIVE</span></div>
             <div className="table-chat-feed" aria-live="polite" aria-relevant="additions text">
@@ -889,8 +959,8 @@ function App() {
                   ? dialogueOptions.find((option) => option.name === item.dialogue)?.label
                   : item.kind === 'custom'
                     ? item.custom_text
-                    : item.kind === 'system' && item.system_event === 'leave'
-                      ? 'LEFT THE TABLE'
+                    : item.kind === 'system'
+                      ? item.system_event === 'kick' ? 'REMOVED BY HOST' : 'LEFT THE TABLE'
                       : emoteOptions.find((option) => option.name === item.emote)?.symbol;
                 return (
                   <div key={`${item.player_id}-${item.created_at}`} className="table-chat-message">
@@ -900,14 +970,14 @@ function App() {
                 );
               }) : <p className="table-chat-empty">No recent messages or reactions.</p>}
             </div>
-            <div className="social-shortcuts">
+            {!session.spectating && <div className="social-shortcuts">
               <button
                 type="button"
                 aria-expanded={socialPanel}
                 onClick={() => setSocialPanel((current) => !current)}
               >{socialPanel ? '− HIDE TABLE TALK' : '▤ TABLE TALK'}</button>
-            </div>
-            {socialPanel && (
+            </div>}
+            {!session.spectating && socialPanel && (
               <div className="dialogue-bar" aria-label="Send table talk">
                 <div className="dialogue-presets">
                   {dialogueOptions.map((option) => (

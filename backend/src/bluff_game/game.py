@@ -19,13 +19,13 @@ class SkipResult:player_id:str;round_ended:bool;discarded_count:int;next_player_
 class CloseRoundResult:player_id:str;discarded_count:int;next_round_starter_id:str|None;newly_finished_ids:tuple[str,...]
 class BluffGame:
  def __init__(self,players,deck_count=1):
-  if not 2<=len(players)<=6:raise ValueError('Bluff requires 2 to 6 players.')
+  if not 2<=len(players)<=8:raise ValueError('Bluff requires 2 to 8 players.')
   if type(deck_count)is not int or not 1<=deck_count<=3:raise ValueError('The number of decks must be between 1 and 3.')
-  self.players=players;self.deck_count=deck_count;self.status=GameStatus.WAITING;self.current_player_index=0;self.current_rank=None;self.pile=[];self.discard_pile=[];self.last_play=None;self.skipped_since_last_play=set();self.provisional_finishers=[];self.finishing_order=[];self.event_log=[]
+  self.players=players;self.deck_count=deck_count;self.status=GameStatus.WAITING;self.current_player_index=0;self.current_rank=None;self.pile=[];self.discard_pile=[];self.last_play=None;self.skipped_since_last_play=set();self.provisional_finishers=[];self.finishing_order=[];self.forfeited_players=set();self.event_log=[]
  @property
  def current_player(self):return self.players[self.current_player_index]
  @property
- def active_players(self):return[p for p in self.players if p.id not in self.finishing_order and p.id not in self.provisional_finishers]
+ def active_players(self):return[p for p in self.players if p.id not in self.finishing_order and p.id not in self.provisional_finishers and p.id not in self.forfeited_players]
  @property
  def last_place_id(self):return self.finishing_order[-1] if self.status==GameStatus.FINISHED else None
  def start(self,seed=None):
@@ -66,6 +66,25 @@ class BluffGame:
   n=len(self.pile);self.discard_pile.extend(self.pile);self.pile.clear();newly=self._confirm_all();self._record({'type':'close_round','player_id':pid,'discarded_count':n})
   if self._complete():return CloseRoundResult(pid,n,None,tuple(newly))
   self._new_round(pid);return CloseRoundResult(pid,n,pid,tuple(newly))
+ def forfeit(self,pid):
+  if self.status!=GameStatus.PLAYING:raise RuntimeError('The game is not active.')
+  if pid in self.forfeited_players or pid in self.finishing_order:raise ValueError('This player is no longer active.')
+  player=self.get_player(pid)
+  current_id=self.current_player.id
+  was_contributor=self.last_play is not None and self.last_play.player_id==pid
+  player.hand.clear()
+  self.forfeited_players.add(pid)
+  if pid in self.provisional_finishers:self.provisional_finishers.remove(pid)
+  self.skipped_since_last_play.discard(pid)
+  if was_contributor:
+   self.discard_pile.extend(self.pile);self.pile.clear()
+   self.current_rank=None;self.last_play=None;self.skipped_since_last_play.clear()
+  self._record({'type':'forfeit','player_id':pid})
+  if self._complete():return
+  if current_id==pid:
+   self._set(self._next(pid).id)
+  elif was_contributor and not self._eligible(current_id):
+   self._set(self._next(pid).id)
  def challenge(self,pid):
   self._turn(pid)
   if self.last_play is None:raise RuntimeError('There is no play to challenge.')
@@ -82,7 +101,13 @@ class BluffGame:
   if self.last_play.player_id==pid and len(self.active_players)==2 and self._eligible(pid) and all(p.id==pid or p.id in self.skipped_since_last_play for p in self.active_players):return['play','close_round']
   return['play','challenge','skip']
  def visible_state(self,pid):
-  v=self.get_player(pid);return{'status':self.status.value,'current_rank':self.current_rank.value if self.current_rank else None,'current_player_id':self.current_player.id if self.status==GameStatus.PLAYING else None,'pile_size':len(self.pile),'discarded_count':len(self.discard_pile),'last_play':None if not self.last_play else{'player_id':self.last_play.player_id,'card_count':len(self.last_play.cards),'claimed_rank':self.last_play.claimed_rank.value},'skipped_player_ids':sorted(self.skipped_since_last_play),'provisional_finishers':list(self.provisional_finishers),'finishing_order':list(self.finishing_order),'last_place_id':self.last_place_id,'available_actions':self.available_actions(pid),'players':[{'id':p.id,'name':p.name,'card_count':p.card_count,'position':self.finishing_order.index(p.id)+1 if p.id in self.finishing_order else None,'provisional':p.id in self.provisional_finishers}for p in self.players],'your_hand':[str(c)for c in v.hand],'recent_events':self.event_log[-8:]}
+  v=self.get_player(pid);return{'status':self.status.value,'current_rank':self.current_rank.value if self.current_rank else None,'current_player_id':self.current_player.id if self.status==GameStatus.PLAYING else None,'pile_size':len(self.pile),'discarded_count':len(self.discard_pile),'last_play':None if not self.last_play else{'player_id':self.last_play.player_id,'card_count':len(self.last_play.cards),'claimed_rank':self.last_play.claimed_rank.value},'skipped_player_ids':sorted(self.skipped_since_last_play),'provisional_finishers':list(self.provisional_finishers),'finishing_order':list(self.finishing_order),'last_place_id':self.last_place_id,'available_actions':self.available_actions(pid),'players':[{'id':p.id,'name':p.name,'card_count':p.card_count,'position':self.finishing_order.index(p.id)+1 if p.id in self.finishing_order else None,'provisional':p.id in self.provisional_finishers,'forfeited':p.id in self.forfeited_players}for p in self.players],'your_hand':[str(c)for c in v.hand],'recent_events':self.event_log[-8:]}
+ def spectator_state(self):
+  data=self.visible_state(self.players[0].id)
+  data.pop('your_hand',None)
+  data['available_actions']=[]
+  data['spectating']=True
+  return data
  def get_player(self,pid):
   for p in self.players:
    if p.id==pid:return p
@@ -92,7 +117,7 @@ class BluffGame:
  def _turn(self,pid):
   if self.status!=GameStatus.PLAYING:raise RuntimeError('The game is not active.')
   if self.current_player.id!=pid:raise ValueError("It is not this player's turn.")
- def _eligible(self,pid):return pid not in self.finishing_order and pid not in self.provisional_finishers
+ def _eligible(self,pid):return pid not in self.finishing_order and pid not in self.provisional_finishers and pid not in self.forfeited_players
  def _next(self,pid):
   i=next(i for i,p in enumerate(self.players)if p.id==pid)
   for x in range(1,len(self.players)+1):
@@ -111,11 +136,12 @@ class BluffGame:
   for pid in list(self.provisional_finishers):self.provisional_finishers.remove(pid);self.finishing_order.append(pid);out.append(pid)
   return out
  def _complete(self):
-  remaining=[p.id for p in self.players if p.id not in self.finishing_order and p.id not in self.provisional_finishers]
+  eligible=[p.id for p in self.players if p.id not in self.forfeited_players]
+  remaining=[pid for pid in eligible if pid not in self.finishing_order and pid not in self.provisional_finishers]
   placed=len(self.finishing_order)+len(self.provisional_finishers)
-  if (len(remaining)==1 and placed==len(self.players)-1) or (not remaining and placed==len(self.players)):
+  if (len(remaining)==1 and placed==len(eligible)-1) or (not remaining and placed==len(eligible)):
    self._confirm_all()
-   remaining=[p.id for p in self.players if p.id not in self.finishing_order]
+   remaining=[pid for pid in eligible if pid not in self.finishing_order]
    if len(remaining)==1:self.finishing_order.append(remaining[0])
    self.status=GameStatus.FINISHED;self.current_rank=None;self.last_play=None;self.skipped_since_last_play.clear();self._record({'type':'finished'});return True
   return False
