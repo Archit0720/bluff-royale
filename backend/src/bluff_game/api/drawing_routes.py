@@ -6,6 +6,7 @@ from .schemas import (
     DrawingGuessRequest,
     DrawingRatingRequest,
     DrawingStrokeRequest,
+    DrawingWordChoiceRequest,
     NameRequest,
 )
 
@@ -95,6 +96,24 @@ async def get_state(
 ):
     try:
         return await manager(request).state(gid, identity.user_id)
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
+@router.post("/{gid}/choose-word")
+async def choose_word(
+    gid: str,
+    body: DrawingWordChoiceRequest,
+    request: Request,
+    identity=Depends(current_identity),
+):
+    try:
+        await manager(request).choose_word(
+            gid,
+            identity.user_id,
+            body.word,
+        )
+        return {"chosen": True}
     except (KeyError, PermissionError, ValueError, RuntimeError) as error:
         raise fail(error) from error
 

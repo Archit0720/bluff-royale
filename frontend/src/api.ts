@@ -144,6 +144,8 @@ export const api = {
   drawingState: (gameId: string) => q(`/drawing-guess/rooms/${gameId}/state`),
   drawingStart: (gameId: string) =>
     post(`/drawing-guess/rooms/${gameId}/start`, {}),
+  drawingChooseWord: (gameId: string, word: string) =>
+    post(`/drawing-guess/rooms/${gameId}/choose-word`, { word }),
   drawingStroke: (gameId: string, stroke: unknown) =>
     post(`/drawing-guess/rooms/${gameId}/stroke`, stroke),
   drawingClear: (gameId: string) =>

@@ -166,6 +166,10 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/start"
     },
     {
+      "source": "/api/drawing-guess/rooms/:gameId/choose-word",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/choose-word"
+    },
+    {
       "source": "/api/drawing-guess/rooms/:gameId/stroke",
       "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/stroke"
     },

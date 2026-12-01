@@ -26,7 +26,7 @@ from bluff_game.game import BluffGame
 from bluff_game.player import Player
 from bluff_game.storage.room_store import MemoryRoomStore
 from bluff_game.teen_patti import TeenPattiGame, TeenPattiPlayer, hand_strength
-from bluff_game.drawing_words import PROMPTS
+from bluff_game.drawing_words import PROMPTS, PROMPT_HINTS
 
 ORIGIN = "http://localhost:5173"
 
@@ -1062,8 +1062,14 @@ def test_drawing_guess_rooms_cover_word_privacy_rounds_ratings_and_history(
     sign_in(host, "drawing-host", "drawing-host@example.test")
     sign_in(guest, "drawing-guest", "drawing-guest@example.test")
 
-    assert len(PROMPTS) >= 2000
+    assert len(PROMPTS) >= 1000
     assert len(set(PROMPTS)) == len(PROMPTS)
+    assert "solar system" in PROMPTS
+    assert set(PROMPTS) == set(PROMPT_HINTS)
+    assert all(
+        len(hints) == 2 and all(hint.strip() for hint in hints)
+        for hints in PROMPT_HINTS.values()
+    )
     created = host.post(
         "/drawing-guess/rooms",
         json={"player_name": "Sketcher"},
@@ -1093,9 +1099,55 @@ def test_drawing_guess_rooms_cover_word_privacy_rounds_ratings_and_history(
     guesser_state = guesser_client.get(
         f"/drawing-guess/rooms/{room_id}/state"
     ).json()
-    assert drawer_state["word"]
+    assert room.status == "choosing"
+    assert drawer_state["status"] == "choosing"
+    assert len(drawer_state["word_choices"]) == 4
+    assert 0 < drawer_state["selection_time_left"] <= 7
+    assert len(set(drawer_state["word_choices"])) == 4
+    assert guesser_state["word_choices"] == []
+    assert drawer_state["word"] is None
     assert guesser_state["word"] is None
     assert guesser_state["hint"] is None
+
+    chosen_word = drawer_state["word_choices"][0]
+    denied_choice = guesser_client.post(
+        f"/drawing-guess/rooms/{room_id}/choose-word",
+        json={"word": chosen_word},
+        headers={"Origin": ORIGIN},
+    )
+    assert denied_choice.status_code == 403
+    invalid_choice = drawer_client.post(
+        f"/drawing-guess/rooms/{room_id}/choose-word",
+        json={"word": "not one of the choices"},
+        headers={"Origin": ORIGIN},
+    )
+    assert invalid_choice.status_code == 409
+    assert drawer_client.post(
+        f"/drawing-guess/rooms/{room_id}/choose-word",
+        json={"word": chosen_word},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    drawer_state = drawer_client.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()
+    guesser_state = guesser_client.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()
+    assert drawer_state["status"] == "playing"
+    assert drawer_state["word"] == chosen_word
+    assert guesser_state["word"] is None
+
+    room.turn_started_at = time.time() - 21
+    first_hint = guesser_client.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()["hint"]
+    assert first_hint == PROMPT_HINTS[chosen_word][0]
+    room.turn_started_at = time.time() - 41
+    second_hint = guesser_client.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()["hint"]
+    assert second_hint.startswith(PROMPT_HINTS[chosen_word][1])
+    room.turn_started_at = time.time()
 
     stroke_response = drawer_client.post(
         f"/drawing-guess/rooms/{room_id}/stroke",
@@ -1146,8 +1198,24 @@ def test_drawing_guess_rooms_cover_word_privacy_rounds_ratings_and_history(
     next_state = host.get(
         f"/drawing-guess/rooms/{room_id}/state"
     ).json()
-    assert next_state["status"] == "playing"
+    assert next_state["status"] == "choosing"
     assert next_state["rounds_played"] == 1
+    assert next_state["word_choices"] == (
+        [choice["word"] for choice in room.word_choices]
+        if next_state["is_drawer"] else []
+    )
+    second_drawer_id = room.drawer_order[room.drawer_index]
+    second_drawer_client = (
+        host if second_drawer_id == created.json()["player_id"] else guest
+    )
+    second_choices = list(room.word_choices)
+    room.selection_started_at = time.time() - 8
+    second_turn = second_drawer_client.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()
+    assert second_turn["status"] == "playing"
+    assert second_turn["word"] in [choice["word"] for choice in second_choices]
+    assert second_turn["time_left"] == 60
     room.turn_started_at = time.time() - 61
     second_rating = guest.get(
         f"/drawing-guess/rooms/{room_id}/state"

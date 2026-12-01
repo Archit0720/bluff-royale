@@ -265,6 +265,11 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
     await run(() => api.drawingRate(session.gameId, rating));
   }
 
+  async function chooseWord(word: string) {
+    if (!session) return;
+    await run(() => api.drawingChooseWord(session.gameId, word));
+  }
+
   if (!session) {
     return (
       <main className="page dg-page">
@@ -278,7 +283,7 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
           <div className="dg-or">OR JOIN YOUR FRIENDS</div>
           <input className="code" value={code} maxLength={5} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="ROOM CODE" />
           <button className="dark" disabled={!name.trim() || code.length !== 5 || busy} onClick={() => void run(joinRoom, false)}>JOIN ROOM</button>
-          <small>2–8 players · 60-second drawing turns · 2,000+ original word prompts</small>
+          <small>2–8 players · 1,600+ real words and concepts · 7 seconds to choose</small>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>
@@ -345,7 +350,9 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
     );
   }
 
-  const timeLeft = game.status === 'playing' ? game.time_left : game.rating_time_left;
+  const timeLeft = game.status === 'choosing'
+    ? game.selection_time_left
+    : game.status === 'playing' ? game.time_left : game.rating_time_left;
   const drawer = players.find((player: any) => player.id === game.drawer_id);
 
   return (
@@ -360,15 +367,45 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
         <div className="dg-main-column">
           <div className={`dg-round-banner${game.status === 'rating' ? ' dg-rating-banner' : ''}`}>
             <div>
-              <small>{game.status === 'rating' ? 'RATE THIS MASTERPIECE' : isDrawer ? 'YOUR SECRET WORD' : 'GUESS THE SKETCH'}</small>
-              <b>{game.status === 'rating'
+              <small>{game.status === 'choosing'
+                ? isDrawer ? 'CHOOSE YOUR SECRET WORD' : 'THE ARTIST IS CHOOSING'
+                : game.status === 'rating' ? 'RATE THIS MASTERPIECE' : isDrawer ? 'YOUR SECRET WORD' : 'GUESS THE SKETCH'}</small>
+              <b>{game.status === 'choosing'
+                ? isDrawer ? 'Pick one of four words to draw' : 'Get ready to guess'
+                : game.status === 'rating'
                 ? `${game.rounds_played} / ${game.rounds_total} DRAWINGS`
-                : isDrawer ? game.word : game.hint || 'A fresh clue is coming at 40 seconds…'}</b>
+                : isDrawer ? game.word : game.hint || 'A fresh clue is coming at 20 seconds…'}</b>
             </div>
             <strong className={timeLeft <= 10 ? 'dg-urgent' : ''}>
-              {String(Math.floor(timeLeft / 60)).padStart(2, '0')}:{String(timeLeft % 60).padStart(2, '0')}
+              {game.status === 'choosing' ? `00:${String(timeLeft).padStart(2, '0')}` : `${String(Math.floor(timeLeft / 60)).padStart(2, '0')}:${String(timeLeft % 60).padStart(2, '0')}`}
             </strong>
           </div>
+          {game.status === 'choosing' && (
+            <section className="dg-word-picker" aria-live="polite">
+              {isDrawer ? (
+                <>
+                  <span className="eyebrow">YOUR WORD · ONLY YOU CAN SEE THESE</span>
+                  <h2>Choose one to draw</h2>
+                  <p>Your 60-second turn starts as soon as you choose.</p>
+                  <div className="dg-word-options">
+                    {(game.word_choices || []).map((word: string) => (
+                      <button key={word} disabled={busy} onClick={() => void chooseWord(word)}>
+                        <span>DRAW THIS</span>{word}
+                      </button>
+                    ))}
+                  </div>
+                  <small>No choice? A word is selected automatically when the timer ends.</small>
+                </>
+              ) : (
+                <>
+                  <span className="eyebrow">SECRET WORD SELECTION</span>
+                  <h2>{drawer?.name || 'The artist'} is picking a word…</h2>
+                  <p>Their 60-second drawing turn begins when they choose. The word stays secret from everyone else.</p>
+                  <div className="dg-word-wait" aria-hidden="true"><i /><i /><i /></div>
+                </>
+              )}
+            </section>
+          )}
           {game.status === 'playing' && !isDrawer && game.hint && (
             <div className="dg-hint">💡 CLUE · {game.hint}</div>
           )}

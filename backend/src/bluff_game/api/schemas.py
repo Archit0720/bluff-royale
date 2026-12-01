@@ -34,6 +34,18 @@ class DrawingGuessRequest(StrictRequest):
         return value
 
 
+class DrawingWordChoiceRequest(StrictRequest):
+    word: str = Field(min_length=1, max_length=80)
+
+    @field_validator("word")
+    @classmethod
+    def normalize_word(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Choose one of the four words shown on your screen.")
+        return value
+
+
 class DrawingPoint(StrictRequest):
     x: float = Field(ge=0, le=1)
     y: float = Field(ge=0, le=1)

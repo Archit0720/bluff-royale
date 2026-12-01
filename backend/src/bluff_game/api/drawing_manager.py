@@ -4,11 +4,12 @@ import time
 from dataclasses import dataclass, field
 
 from ..config import ROOM_TTL_SECONDS
-from ..drawing_words import choose_prompt
+from ..drawing_words import choose_prompts, hint_for
 
 MAX_PLAYERS = 8
 TURN_SECONDS = 60
 RATING_SECONDS = 7
+WORD_SELECTION_SECONDS = 7
 HINT_INTERVAL_SECONDS = 20
 MAX_STROKES = 120
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -34,6 +35,9 @@ class DrawingRoom:
     drawer_order: list[str] = field(default_factory=list)
     drawer_index: int = 0
     word: str = ""
+    word_hint: str = ""
+    word_choices: list[dict] = field(default_factory=list)
+    selection_started_at: float | None = None
     turn_started_at: float | None = None
     rating_started_at: float | None = None
     strokes: list[dict] = field(default_factory=list)
@@ -76,6 +80,16 @@ class DrawingManager:
 
     def _tick(self, room):
         now = time.time()
+        if (
+            room.status == "choosing"
+            and room.selection_started_at is not None
+            and now - room.selection_started_at >= WORD_SELECTION_SECONDS
+        ):
+            self._choose_word(
+                room,
+                random.choice(room.word_choices)["word"],
+                started_at=now,
+            )
         if (
             room.status == "playing"
             and room.turn_started_at is not None
@@ -156,7 +170,6 @@ class DrawingManager:
             room.drawer_order = [player.id for player in room.players]
             random.shuffle(room.drawer_order)
             room.drawer_index = 0
-            room.status = "playing"
             room.started_at = time.time()
             self._start_turn(room)
             await self.save(room)
@@ -170,9 +183,13 @@ class DrawingManager:
         previous_words = [
             result["word"] for result in room.round_results[-30:]
         ]
-        room.word = choose_prompt(previous_words)
-        room.turn_started_at = time.time()
+        room.word = ""
+        room.word_hint = ""
+        room.word_choices = choose_prompts(previous_words)
+        room.selection_started_at = time.time()
+        room.turn_started_at = None
         room.rating_started_at = None
+        room.status = "choosing"
         room.strokes = []
         room.ratings = {}
         room.guessed = set()
@@ -180,9 +197,35 @@ class DrawingManager:
         room.messages.append({
             "id": secrets.token_urlsafe(8),
             "type": "system",
-            "text": f"{drawer.name} is drawing. Guess the word!",
+            "text": f"{drawer.name} is choosing a secret word.",
             "created_at": time.time(),
         })
+
+    @staticmethod
+    def _choose_word(room, word, started_at=None):
+        choice = next(
+            (
+                option for option in room.word_choices
+                if option["word"].casefold() == word.casefold()
+            ),
+            None,
+        )
+        if choice is None:
+            raise ValueError("Choose one of the four words shown on your screen.")
+        drawer_id = room.drawer_order[room.drawer_index]
+        drawer = next(player for player in room.players if player.id == drawer_id)
+        room.word = choice["word"]
+        room.word_hint = hint_for(room.word, 0)
+        room.word_choices = []
+        room.selection_started_at = None
+        room.turn_started_at = started_at if started_at is not None else time.time()
+        room.status = "playing"
+        room.messages = [{
+            "id": secrets.token_urlsafe(8),
+            "type": "system",
+            "text": f"{drawer.name} is drawing. Guess the word!",
+            "created_at": time.time(),
+        }]
 
     def _start_rating(self, room, timed_out=False):
         drawer_id = room.drawer_order[room.drawer_index]
@@ -211,7 +254,6 @@ class DrawingManager:
                 self.history.save_drawing_match(room)
             return
         room.drawer_index += 1
-        room.status = "playing"
         self._start_turn(room)
 
     async def state(self, room_id, user_id):
@@ -234,13 +276,15 @@ class DrawingManager:
         )
         hint = None
         if room.status == "playing" and elapsed >= HINT_INTERVAL_SECONDS:
-            hint = f"Starts with {room.word[0].upper()} · {len(room.word)} letters"
+            hint = room.word_hint
         if room.status == "playing" and elapsed >= HINT_INTERVAL_SECONDS * 2:
+            hint = hint_for(room.word, 1)
             reveal_count = min(len(room.word), max(1, len(room.word) // 3))
-            hint = "".join(
+            pattern = "".join(
                 letter.upper() if index < reveal_count or letter == " " else "_"
                 for index, letter in enumerate(room.word)
             )
+            hint = f"{hint} · {pattern}"
         current_result = room.round_results[-1] if room.status == "rating" and room.round_results else None
         return {
             "game_id": room.id,
@@ -250,6 +294,21 @@ class DrawingManager:
             "drawer_id": drawer_id,
             "is_drawer": player.id == drawer_id,
             "word": room.word if player.id == drawer_id and room.status == "playing" else None,
+            "word_choices": (
+                [choice["word"] for choice in room.word_choices]
+                if player.id == drawer_id and room.status == "choosing"
+                else []
+            ),
+            "selection_time_left": (
+                max(
+                    0,
+                    WORD_SELECTION_SECONDS
+                    - int(now - room.selection_started_at),
+                )
+                if room.status == "choosing"
+                and room.selection_started_at is not None
+                else 0
+            ),
             "hint": hint,
             "time_left": time_left,
             "rating_time_left": (
@@ -279,6 +338,19 @@ class DrawingManager:
             "rounds_played": len(room.round_results),
             "rounds_total": len(room.drawer_order),
         }
+
+    async def choose_word(self, room_id, user_id, word):
+        key = self._key(room_id)
+        async with self.store.room_lock(key):
+            room = await self.get(room_id)
+            self._tick(room)
+            player = self.player_for_user(room, user_id)
+            if room.status != "choosing":
+                raise RuntimeError("Word selection is not open.")
+            if room.drawer_order[room.drawer_index] != player.id:
+                raise PermissionError("Only the current drawer can choose a word.")
+            self._choose_word(room, word)
+            await self.save(room)
 
     async def add_stroke(self, room_id, user_id, stroke):
         key = self._key(room_id)
