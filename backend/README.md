@@ -1,4 +1,4 @@
-# Bluff Royale backend
+# PlayAdda backend
 
 FastAPI game API with in-memory room state, SQL match history, Google Identity Services sign-in, and server-authorized player actions.
 
@@ -21,6 +21,10 @@ The browser obtains a short-lived sign-in nonce, initializes the Google Identity
 
 Rooms bind each seat to an internal user ID. All room reads and game actions require a valid session and room membership; the server derives the acting seat from that session. Rooms created before authenticated seats were introduced cannot be claimed and expire under the configured room TTL. Match history is available only through `GET /auth/me/matches`, using recorded participation by internal user ID. Existing legacy matches are not attributed by display name.
 
+`GET /auth/me/profile` returns the signed-in user's verified email, editable display name/status, and per-game stats. `PATCH /auth/me/profile` only updates display name and status; verified email is not editable. Match history identifies Bluff and Teen Patti records and returns only the signed-in user's Teen Patti coin totals.
+
+`GET /social/me` returns the account's shareable friend code, accepted friends, and pending friend requests without exposing email addresses. Users can request/accept friendships and remove friends. Accepted friends can be sent in-app room invites for Bluff or Teen Patti; invite creation requires the sender to be a room member. `GET /social/invites` lists pending invites for the signed-in account. Shareable room links encode the game type and room code and require sign-in before joining or spectating. PlayAdda does not read or import device contacts.
+
 Signed-in members can join a room as spectators before or after a game starts. Spectators can see public game state and the lobby but never receive private hands or player actions. Signed-in members can also send in-game emote reactions, curated table-talk lines, or a custom table-talk message up to 120 characters. Reactions are room-scoped, briefly retained in memory for cross-device polling, and do not alter game state or turn rules. Rooms support up to eight players. Hosts can remove a player before the game starts; a mid-game removal forfeits that player's seat and hand. Verified Google profile photos are attached to each seat; account email and Google subject remain private. Room polling updates presence, and an explicit leave or 12 seconds without an authenticated poll displays the seat as left without changing turn or scoring rules. Pause, resume, move, challenge, and removal outcomes are recorded as shared table events for every player's screen.
 
 ## Round and timer rules
@@ -30,3 +34,7 @@ Room hosts can select one, two, or three standard decks when creating a room; on
 In a two-active-player round, when the non-contributor skips after a play, the latest contributor keeps the pile and claim and may add cards under the same claim or use **Close Round**. Closing discards the pile and lets that player open the next round. The contributor cannot challenge their own play. A provisional final play remains challengeable and is never returned to a player with no cards. Three-or-more-player skip cycles still discard the pile and start a new round as before.
 
 Turns last 25 seconds. An ordinary active-round timeout skips. If a new-round starter times out before playing, or control returns to a contributor in a two-player round, the game pauses rather than choosing cards for that player.
+
+## Teen Patti
+
+Teen Patti uses three cards dealt by the server, 2–8 authenticated players, and virtual coins only. The host chooses a 3-, 5-, or 10-hand match. Each player starts with 20 coins, pays a 2-coin ante per hand, and keeps their balance between hands. Blind chaal costs the current stake; seen chaal costs twice the stake, and each chaal raises the current stake by one. A show is available with two players remaining and charges both players twice the current stake; the hand ranking is trail, pure sequence, sequence, color, pair, then high card. Fold or show ends a hand. Each player may use at most three free 20-coin top-ups for the entire match. A player unable to pay the next ante is eliminated and can spectate. The host deals each next hand and may rematch the same room; a rematch resets balances and top-up counts. Final standings rank total gameplay net, with free top-ups displayed separately. One history entry is saved per finished match and includes its hand results. Signed-in spectators can join by room code but never receive private hands or player actions. The rules and coin ledger are server-authoritative. Like Bluff, live Teen Patti rooms are held in memory and disappear when the backend restarts.

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..auth import AuthenticationError
 from ..config import (
@@ -17,6 +17,26 @@ class GoogleCredential(BaseModel):
 
     credential: str = Field(min_length=1, max_length=10000)
     nonce: str = Field(min_length=1, max_length=256)
+
+
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str = Field(min_length=1, max_length=120)
+    status: str = Field(default="", max_length=80)
+
+    @field_validator("display_name")
+    @classmethod
+    def normalize_display_name(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Display name cannot be blank.")
+        return value
+
+    @field_validator("status")
+    @classmethod
+    def normalize_status(cls, value):
+        return value.strip()
 
 
 def _require_same_origin(request: Request):
@@ -85,6 +105,30 @@ def my_matches(
     identity=Depends(current_identity),
 ):
     return request.app.state.history.by_user(identity.user_id)
+
+
+@router.get("/me/profile")
+def my_profile(request: Request, identity=Depends(current_identity)):
+    profile = request.app.state.auth.account_profile(identity.user_id)
+    if profile is None:
+        raise HTTPException(status_code=401, detail="App session is no longer valid.")
+    return profile
+
+
+@router.patch("/me/profile")
+def update_my_profile(
+    body: ProfileUpdate,
+    request: Request,
+    identity=Depends(current_identity),
+):
+    profile = request.app.state.auth.update_profile(
+        identity.user_id,
+        body.display_name,
+        body.status,
+    )
+    if profile is None:
+        raise HTTPException(status_code=401, detail="App session is no longer valid.")
+    return profile
 
 
 @router.post("/logout")

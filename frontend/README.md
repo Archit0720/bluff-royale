@@ -1,6 +1,6 @@
-# Bluff Royale frontend
+# PlayAdda frontend
 
-Designed for the authenticated Bluff Royale API.
+Designed for the authenticated PlayAdda game platform API.
 
 ## Run
 

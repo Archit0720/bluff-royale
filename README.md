@@ -1,19 +1,19 @@
-# ♠ BLUFF ROYALE
+# ♠ PLAYADDA
 
-### *The table remembers every lie.*
+### *Pick a game. Bring your people.*
 
-**Bluff Royale** is a full-stack, multiplayer card game built around deception, memory, probability, and calculated risk.
+**PlayAdda** is a multiplayer game platform. Its first titles are Bluff Royale and Teen Patti, with private rooms, profiles, match history, friends, and room invitations.
 
-Inspired by the Bluff / Cheat card-game variant commonly played in India, Bluff Royale turns the traditional game into an online multiplayer experience with private rooms, persistent game state, timed turns, bluff challenges, finishing positions, match history, and a casino-inspired interface.
+**Bluff Royale** is PlayAdda's Bluff / Cheat card game, inspired by the variant commonly played in India. It brings the traditional game online with timed turns, bluff challenges, finishing positions, match history, and a casino-inspired interface.
 
 > You don't need the best cards.  
 > You need the best story.
 
 ---
 
-## 🎮 Play Bluff Royale
+## 🎮 PlayAdda
 
-**Live Game:** [Bluff Royale](https://bluff-royale-eight.vercel.app)
+**Live Platform:** [PlayAdda](https://bluff-royale-eight.vercel.app)
 
 > The backend currently runs on free-tier infrastructure. If the server has been inactive, the first request may take a little longer while the service wakes up.
 
@@ -284,7 +284,7 @@ The table can then be resumed.
 
 # 🎰 Casino-Style Experience
 
-Bluff Royale was built to feel like a game rather than a CRUD application.
+PlayAdda was built to feel like a game platform rather than a CRUD application.
 
 The frontend includes:
 
@@ -306,6 +306,26 @@ The frontend includes:
 - Responsive multiplayer layout
 - Motion preferences
 - Sound preferences
+
+---
+
+# 👤 Accounts, Profiles & Teen Patti
+
+The home-page **Play** button opens a game selector for Bluff Royale and Teen Patti. Signed-in players can edit their display name and status on their profile page. The verified Google email is shown read-only. Profiles summarize games played, Bluff wins, and Teen Patti coin activity; the history page lists finished games across both titles.
+
+PlayAdda friend connections use a shareable friend code rather than exposing account email or importing phone contacts. Friend requests must be accepted before either player can send an in-app room invite. Room links include the game and room code, so guests can open the matching game screen and join or spectate after signing in.
+
+Teen Patti uses three cards per player and virtual coins only. The host chooses a **3-, 5-, or 10-hand match** before dealing:
+
+- Every player starts the match with **20 coins** and contributes a **2-coin ante** at the start of each hand. Balances carry between hands.
+- A blind *chaal* costs the current stake; a seen *chaal* costs twice the stake. Each chaal raises the current stake by one coin.
+- Players can see their cards, chaal, or fold. When two players remain, either can call a show; both pay twice the current stake and the stronger three-card hand wins the pot.
+- Hand ranking is trail, pure sequence, sequence, color, pair, then high card. A tie goes to the first player in table order.
+- Each player can take at most **three free top-ups of 20 coins per match**. Top-ups do not reset between hands. A player unable to pay the next hand's ante is eliminated and can continue spectating.
+- After each hand, the host deals the next hand until the selected match length is reached or fewer than two players can afford the ante. Final standings rank players by their total gameplay net; free top-ups are shown separately. The host can rematch the same table, which resets each player's balance and top-up count.
+- Signed-in users can spectate a Teen Patti room with its room code. Spectators do not receive private hands or player actions.
+
+Teen Patti coins have no cash value and cannot be purchased, withdrawn, or exchanged for real money.
 
 ---
 
@@ -554,7 +574,7 @@ http://localhost:5173
 
 # 🌐 Production Architecture
 
-Bluff Royale is designed to run entirely on free-tier-friendly infrastructure.
+PlayAdda is designed to run entirely on free-tier-friendly infrastructure.
 
 ```text
                   Players
@@ -646,7 +666,7 @@ Configure SMTP values only in Render's environment. Gmail delivery requires an A
 
 # 💾 Live Room State vs Match History
 
-Bluff Royale separates temporary live rooms from persistent match history.
+PlayAdda separates temporary live rooms from persistent match history.
 
 ## Live room state
 
@@ -870,7 +890,7 @@ The biggest architectural lesson:
 
 # ⚠️ Free-Tier Hosting
 
-Bluff Royale intentionally uses free-tier-friendly infrastructure.
+PlayAdda intentionally uses free-tier-friendly infrastructure.
 
 Because the backend runs on free infrastructure, the API may occasionally require some time to wake after a period of inactivity.
 
@@ -908,7 +928,7 @@ You remember who played what.
 
 But you never know exactly where the lie began.
 
-That's where Bluff Royale lives.
+That's where PlayAdda lives.
 
 ---
 
@@ -922,6 +942,6 @@ That's where Bluff Royale lives.
 
 Built by **Archit Dogra**
 
-© 2026 Bluff Royale
+© 2026 PlayAdda
 
 </div>

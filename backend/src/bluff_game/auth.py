@@ -1,4 +1,5 @@
 import hashlib
+import json
 import secrets
 import time
 from dataclasses import dataclass
@@ -7,7 +8,17 @@ from uuid import uuid4
 from google.auth.exceptions import GoogleAuthError, TransportError
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.id_token import verify_oauth2_token
-from sqlalchemy import Float, ForeignKey, String, delete, select, update
+from sqlalchemy import (
+    Float,
+    ForeignKey,
+    String,
+    UniqueConstraint,
+    and_,
+    delete,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column, sessionmaker
 
@@ -15,6 +26,13 @@ from .history import Base, record_metric_with_session
 
 NONCE_TTL_SECONDS = 5 * 60
 SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
+FRIEND_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def new_friend_code():
+    return "PA" + "".join(
+        secrets.choice(FRIEND_CODE_ALPHABET) for _ in range(10)
+    )
 
 
 class User(Base):
@@ -25,6 +43,54 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320))
     display_name: Mapped[str] = mapped_column(String(120), default="Player")
     picture: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    status: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    friend_code: Mapped[str | None] = mapped_column(
+        String(12),
+        unique=True,
+        nullable=True,
+    )
+
+
+class FriendRequest(Base):
+    __tablename__ = "friend_requests"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    requester_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    recipient_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[float] = mapped_column(Float)
+    __table_args__ = (
+        UniqueConstraint(
+            "requester_id",
+            "recipient_id",
+            name="uq_friend_request_pair",
+        ),
+    )
+
+
+class Friendship(Base):
+    __tablename__ = "friendships"
+
+    user_low: Mapped[str] = mapped_column(
+        ForeignKey("users.id"),
+        primary_key=True,
+    )
+    user_high: Mapped[str] = mapped_column(
+        ForeignKey("users.id"),
+        primary_key=True,
+    )
+    created_at: Mapped[float] = mapped_column(Float)
+
+
+class GameInvite(Base):
+    __tablename__ = "game_invites"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    sender_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    recipient_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    game_type: Mapped[str] = mapped_column(String(24))
+    room_code: Mapped[str] = mapped_column(String(12))
+    created_at: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(16), default="pending")
 
 
 class LoginNonce(Base):
@@ -137,6 +203,7 @@ class AuthService:
                                 else "Player"
                             ),
                             picture=picture,
+                            friend_code=self._unused_friend_code(session),
                         )
                         session.add(user)
                         session.flush()
@@ -147,11 +214,7 @@ class AuthService:
                     if user is None:
                         raise
             else:
-                user.display_name = (
-                    display_name.strip()[:120]
-                    if isinstance(display_name, str) and display_name.strip()
-                    else user.display_name
-                )
+                user.email = email
                 user.picture = picture
 
             session.add(
@@ -174,6 +237,7 @@ class AuthService:
             return {
                 "display_name": user.display_name,
                 "picture": user.picture,
+                "status": user.status,
             }
 
     def email_for_user(self, user_id: str):
@@ -181,6 +245,342 @@ class AuthService:
             return session.scalar(
                 select(User.email).where(User.id == user_id)
             )
+
+    def account_profile(self, user_id: str):
+        from .history import Match, MatchParticipation
+
+        with self.sessions() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                return None
+            matches = session.scalars(
+                select(Match)
+                .join(
+                    MatchParticipation,
+                    MatchParticipation.match_id == Match.id,
+                )
+                .where(MatchParticipation.user_id == user_id)
+            ).all()
+            bluff_matches = sum(match.game_type == "bluff" for match in matches)
+            teen_patti_matches = sum(
+                match.game_type == "teen_patti" for match in matches
+            )
+            bluff_wins = 0
+            for match in matches:
+                if match.game_type != "bluff":
+                    continue
+                own_player = next(
+                    (
+                        player
+                        for player in json.loads(match.players_json)
+                        if player.get("user_id") == user_id
+                    ),
+                    None,
+                )
+                if own_player is not None and json.loads(
+                    match.standings_json
+                )[:1] == [own_player["id"]]:
+                    bluff_wins += 1
+            teen_patti_data = [
+                json.loads(match.game_data_json or "{}")
+                for match in matches
+                if match.game_type == "teen_patti"
+            ]
+            own_rows = [
+                row
+                for data in teen_patti_data
+                for row in data.get("players", [])
+                if row.get("user_id") == user_id
+            ]
+            teen_patti_wins = sum(
+                data.get("winner_id") == row.get("id")
+                for data in teen_patti_data
+                for row in data.get("players", [])
+                if row.get("user_id") == user_id
+            )
+            return {
+                "display_name": user.display_name,
+                "picture": user.picture,
+                "status": user.status,
+                "email": user.email,
+                "verified_email": True,
+                "friend_code": user.friend_code,
+                "stats": {
+                    "games_played": len(matches),
+                    "bluff_games": bluff_matches,
+                    "bluff_wins": bluff_wins,
+                    "teen_patti_games": teen_patti_matches,
+                    "teen_patti_wins": teen_patti_wins,
+                    "teen_patti_top_ups": sum(
+                        row.get("top_ups", 0) for row in own_rows
+                    ),
+                    "teen_patti_top_up_coins": sum(
+                        row.get("top_up_coins", 0) for row in own_rows
+                    ),
+                    "teen_patti_won": sum(row.get("payout", 0) for row in own_rows),
+                    "teen_patti_net": sum(row.get("net", 0) for row in own_rows),
+                    "teen_patti_lost": sum(row.get("lost", 0) for row in own_rows),
+                },
+            }
+
+    def update_profile(self, user_id: str, display_name: str, status: str):
+        with self.sessions.begin() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                return None
+            user.display_name = display_name.strip()
+            user.status = status.strip()
+        return self.account_profile(user_id)
+
+    @staticmethod
+    def _unused_friend_code(session):
+        while True:
+            code = new_friend_code()
+            if session.scalar(select(User.id).where(User.friend_code == code)) is None:
+                return code
+
+    @staticmethod
+    def _friend_pair(first_id, second_id):
+        return tuple(sorted((first_id, second_id)))
+
+    def social_data(self, user_id: str):
+        with self.sessions() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                return None
+            friendships = session.scalars(
+                select(Friendship).where(
+                    or_(
+                        Friendship.user_low == user_id,
+                        Friendship.user_high == user_id,
+                    )
+                )
+            ).all()
+            friends = []
+            for friendship in friendships:
+                friend_id = (
+                    friendship.user_high
+                    if friendship.user_low == user_id
+                    else friendship.user_low
+                )
+                friend = session.get(User, friend_id)
+                if friend is not None:
+                    friends.append(
+                        {
+                            "id": friend.id,
+                            "display_name": friend.display_name,
+                            "picture": friend.picture,
+                            "friend_code": friend.friend_code,
+                        }
+                    )
+
+            requests = session.scalars(
+                select(FriendRequest).where(
+                    or_(
+                        FriendRequest.requester_id == user_id,
+                        FriendRequest.recipient_id == user_id,
+                    )
+                )
+            ).all()
+            incoming = []
+            outgoing = []
+            for request in requests:
+                other_id = (
+                    request.requester_id
+                    if request.recipient_id == user_id
+                    else request.recipient_id
+                )
+                other = session.get(User, other_id)
+                if other is None:
+                    continue
+                result = {
+                    "id": request.id,
+                    "user_id": other.id,
+                    "display_name": other.display_name,
+                    "friend_code": other.friend_code,
+                    "picture": other.picture,
+                    "created_at": request.created_at,
+                }
+                (incoming if request.recipient_id == user_id else outgoing).append(
+                    result
+                )
+            friends.sort(key=lambda item: item["display_name"].casefold())
+            return {
+                "friend_code": user.friend_code,
+                "friends": friends,
+                "incoming_requests": incoming,
+                "outgoing_requests": outgoing,
+            }
+
+    def send_friend_request(self, user_id: str, friend_code: str):
+        code = friend_code.strip().upper()
+        with self.sessions.begin() as session:
+            user = session.get(User, user_id)
+            target = session.scalar(
+                select(User).where(User.friend_code == code)
+            )
+            if user is None or target is None:
+                raise KeyError("No account was found for that friend code.")
+            if target.id == user_id:
+                raise ValueError("You cannot add yourself as a friend.")
+            user_low, user_high = self._friend_pair(user_id, target.id)
+            friendship = session.get(Friendship, (user_low, user_high))
+            if friendship is not None:
+                raise ValueError("You are already friends.")
+            existing = session.scalar(
+                select(FriendRequest).where(
+                    or_(
+                        and_(
+                            FriendRequest.requester_id == user_id,
+                            FriendRequest.recipient_id == target.id,
+                        ),
+                        and_(
+                            FriendRequest.requester_id == target.id,
+                            FriendRequest.recipient_id == user_id,
+                        ),
+                    )
+                )
+            )
+            if existing is not None:
+                if existing.recipient_id == user_id:
+                    raise ValueError("This player already sent you a request.")
+                raise ValueError("A friend request is already pending.")
+            request_id = str(uuid4())
+            session.add(
+                FriendRequest(
+                    id=request_id,
+                    requester_id=user_id,
+                    recipient_id=target.id,
+                    created_at=time.time(),
+                )
+            )
+        return {"request_id": request_id}
+
+    def respond_friend_request(self, user_id: str, request_id: str, accept: bool):
+        with self.sessions.begin() as session:
+            request = session.get(FriendRequest, request_id)
+            if request is None or request.recipient_id != user_id:
+                raise KeyError("Friend request not found.")
+            if accept:
+                user_low, user_high = self._friend_pair(
+                    request.requester_id,
+                    request.recipient_id,
+                )
+                if session.get(Friendship, (user_low, user_high)) is None:
+                    session.add(
+                        Friendship(
+                            user_low=user_low,
+                            user_high=user_high,
+                            created_at=time.time(),
+                        )
+                    )
+            session.delete(request)
+        return {"accepted": accept}
+
+    def remove_friend(self, user_id: str, friend_id: str):
+        if user_id == friend_id:
+            raise ValueError("You cannot remove yourself.")
+        user_low, user_high = self._friend_pair(user_id, friend_id)
+        with self.sessions.begin() as session:
+            friendship = session.get(Friendship, (user_low, user_high))
+            if friendship is None:
+                raise KeyError("Friend not found.")
+            session.delete(friendship)
+        return {"removed": True}
+
+    def send_game_invite(
+        self,
+        sender_id: str,
+        recipient_id: str,
+        game_type: str,
+        room_code: str,
+    ):
+        if game_type not in {"bluff", "teen_patti"}:
+            raise ValueError("Unsupported game type.")
+        with self.sessions.begin() as session:
+            user_low, user_high = self._friend_pair(sender_id, recipient_id)
+            if session.get(Friendship, (user_low, user_high)) is None:
+                raise PermissionError("You can only invite an accepted friend.")
+            recipient = session.get(User, recipient_id)
+            if recipient is None:
+                raise KeyError("Friend not found.")
+            existing = session.scalar(
+                select(GameInvite).where(
+                    GameInvite.sender_id == sender_id,
+                    GameInvite.recipient_id == recipient_id,
+                    GameInvite.game_type == game_type,
+                    GameInvite.room_code == room_code.upper(),
+                    GameInvite.status == "pending",
+                )
+            )
+            if existing is not None:
+                raise ValueError("This friend already has a pending invite to the room.")
+            invite_id = str(uuid4())
+            session.add(
+                GameInvite(
+                    id=invite_id,
+                    sender_id=sender_id,
+                    recipient_id=recipient_id,
+                    game_type=game_type,
+                    room_code=room_code.upper(),
+                    created_at=time.time(),
+                    status="pending",
+                )
+            )
+        return {"invite_id": invite_id}
+
+    def game_invites(self, user_id: str):
+        with self.sessions() as session:
+            rows = session.scalars(
+                select(GameInvite)
+                .where(
+                    or_(
+                        GameInvite.recipient_id == user_id,
+                        GameInvite.sender_id == user_id,
+                    ),
+                    GameInvite.status == "pending",
+                    GameInvite.created_at >= time.time() - 7 * 24 * 60 * 60,
+                )
+                .order_by(GameInvite.created_at.desc())
+            ).all()
+            result = []
+            for invite in rows:
+                other_id = (
+                    invite.sender_id
+                    if invite.recipient_id == user_id
+                    else invite.recipient_id
+                )
+                other = session.get(User, other_id)
+                result.append(
+                    {
+                        "id": invite.id,
+                        "direction": (
+                            "incoming"
+                            if invite.recipient_id == user_id
+                            else "outgoing"
+                        ),
+                        "display_name": other.display_name if other else "Player",
+                        "game_type": invite.game_type,
+                        "room_code": invite.room_code,
+                        "created_at": invite.created_at,
+                    }
+                )
+            return result
+
+    def respond_game_invite(self, user_id: str, invite_id: str, accept: bool):
+        with self.sessions.begin() as session:
+            invite = session.get(GameInvite, invite_id)
+            if invite is None or invite.recipient_id != user_id:
+                raise KeyError("Game invite not found.")
+            if invite.status != "pending":
+                raise ValueError("This game invite has already been answered.")
+            invite.status = "accepted" if accept else "declined"
+            result = {
+                "accepted": accept,
+                "game_type": invite.game_type,
+                "room_code": invite.room_code,
+            }
+        return result
 
     def identity_for_token(self, token: str | None):
         if not token:

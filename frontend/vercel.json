@@ -26,6 +26,10 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/auth/me/matches"
     },
     {
+      "source": "/api/auth/me/profile",
+      "destination": "https://bluff-royale-kuuq.onrender.com/auth/me/profile"
+    },
+    {
       "source": "/api/auth/me",
       "destination": "https://bluff-royale-kuuq.onrender.com/auth/me"
     },
@@ -100,6 +104,78 @@
     {
       "source": "/api/games/:gameId",
       "destination": "https://bluff-royale-kuuq.onrender.com/games/:gameId"
+    },
+    {
+      "source": "/api/teen-patti/rooms",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms"
+    },
+    {
+      "source": "/api/teen-patti/rooms/:gameId/join",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId/join"
+    },
+    {
+      "source": "/api/teen-patti/rooms/:gameId/start",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId/start"
+    },
+    {
+      "source": "/api/teen-patti/rooms/:gameId/next-hand",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId/next-hand"
+    },
+    {
+      "source": "/api/teen-patti/rooms/:gameId/rematch",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId/rematch"
+    },
+    {
+      "source": "/api/teen-patti/rooms/:gameId/spectate/leave",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId/spectate/leave"
+    },
+    {
+      "source": "/api/teen-patti/rooms/:gameId/spectate",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId/spectate"
+    },
+    {
+      "source": "/api/teen-patti/rooms/:gameId/state",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId/state"
+    },
+    {
+      "source": "/api/teen-patti/rooms/:gameId/action",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId/action"
+    },
+    {
+      "source": "/api/teen-patti/rooms/:gameId/emote",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId/emote"
+    },
+    {
+      "source": "/api/teen-patti/rooms/:gameId/dialogue",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId/dialogue"
+    },
+    {
+      "source": "/api/teen-patti/rooms/:gameId",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId"
+    },
+    {
+      "source": "/api/social/me",
+      "destination": "https://bluff-royale-kuuq.onrender.com/social/me"
+    },
+    {
+      "source": "/api/social/requests",
+      "destination": "https://bluff-royale-kuuq.onrender.com/social/requests"
+    },
+    {
+      "source": "/api/social/requests/:requestId/respond",
+      "destination": "https://bluff-royale-kuuq.onrender.com/social/requests/:requestId/respond"
+    },
+    {
+      "source": "/api/social/friends/:friendId",
+      "destination": "https://bluff-royale-kuuq.onrender.com/social/friends/:friendId"
+    },
+    {
+      "source": "/api/social/invites",
+      "destination": "https://bluff-royale-kuuq.onrender.com/social/invites"
+    },
+    {
+      "source": "/api/social/invites/:inviteId/respond",
+      "destination": "https://bluff-royale-kuuq.onrender.com/social/invites/:inviteId/respond"
     }
   ]
 }

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 import time
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
@@ -15,10 +16,14 @@ from bluff_game.history import History, Match
 from bluff_game.api.auth_routes import router as auth_router
 from bluff_game.api.manager import Manager
 from bluff_game.api.routes import router as game_router
+from bluff_game.api.teen_patti_manager import TeenPattiManager
+from bluff_game.api.teen_patti_routes import router as teen_patti_router
+from bluff_game.api.social_routes import router as social_router
 from bluff_game.config import TURN_SECONDS
 from bluff_game.game import BluffGame
 from bluff_game.player import Player
 from bluff_game.storage.room_store import MemoryRoomStore
+from bluff_game.teen_patti import TeenPattiGame, TeenPattiPlayer, hand_strength
 
 ORIGIN = "http://localhost:5173"
 
@@ -28,8 +33,12 @@ def build_client(path, monkeypatch):
     app = FastAPI()
     app.state.history = history
     app.state.auth = AuthService(history.Session, "google-client-id")
-    app.state.manager = Manager(MemoryRoomStore(), history)
+    store = MemoryRoomStore()
+    app.state.manager = Manager(store, history)
+    app.state.teen_patti_manager = TeenPattiManager(store, history)
     app.include_router(game_router)
+    app.include_router(teen_patti_router)
+    app.include_router(social_router)
     app.include_router(auth_router)
 
     def verify(credential, request, audience):
@@ -592,3 +601,407 @@ def test_eight_player_deal_and_25_second_turn_default():
     assert sum(player.card_count for player in game.players) == 52
     assert max(player.card_count for player in game.players) == 7
     assert TURN_SECONDS == 25
+
+
+def test_teen_patti_hand_ranking_uses_standard_categories():
+    from bluff_game.card import Card, Rank, Suit
+
+    trail = (
+        Card(Rank.QUEEN, Suit.CLUBS),
+        Card(Rank.QUEEN, Suit.HEARTS),
+        Card(Rank.QUEEN, Suit.SPADES),
+    )
+    pure_sequence = (
+        Card(Rank.ACE, Suit.CLUBS),
+        Card(Rank.KING, Suit.CLUBS),
+        Card(Rank.QUEEN, Suit.CLUBS),
+    )
+    sequence = (
+        Card(Rank.ACE, Suit.CLUBS),
+        Card(Rank.KING, Suit.HEARTS),
+        Card(Rank.QUEEN, Suit.SPADES),
+    )
+    color = (
+        Card(Rank.ACE, Suit.CLUBS),
+        Card(Rank.NINE, Suit.CLUBS),
+        Card(Rank.FOUR, Suit.CLUBS),
+    )
+    pair = (
+        Card(Rank.SEVEN, Suit.CLUBS),
+        Card(Rank.SEVEN, Suit.HEARTS),
+        Card(Rank.FOUR, Suit.SPADES),
+    )
+    high_card = (
+        Card(Rank.ACE, Suit.CLUBS),
+        Card(Rank.NINE, Suit.HEARTS),
+        Card(Rank.FOUR, Suit.SPADES),
+    )
+
+    assert hand_strength(trail) > hand_strength(pure_sequence)
+    assert hand_strength(pure_sequence) > hand_strength(sequence)
+    assert hand_strength(sequence) > hand_strength(color)
+    assert hand_strength(color) > hand_strength(pair)
+    assert hand_strength(pair) > hand_strength(high_card)
+
+
+def test_teen_patti_showdown_awards_pot_and_reveals_hands():
+    from bluff_game.card import Card, Rank, Suit
+
+    players = [
+        TeenPattiPlayer("first", "First"),
+        TeenPattiPlayer("second", "Second"),
+    ]
+    game = TeenPattiGame(players)
+    game.start(seed=9)
+    players[0].cards = (
+        Card(Rank.QUEEN, Suit.CLUBS),
+        Card(Rank.QUEEN, Suit.HEARTS),
+        Card(Rank.QUEEN, Suit.SPADES),
+    )
+    players[1].cards = (
+        Card(Rank.ACE, Suit.CLUBS),
+        Card(Rank.KING, Suit.CLUBS),
+        Card(Rank.QUEEN, Suit.CLUBS),
+    )
+
+    game.act("first", "show")
+
+    assert game.status == "finished"
+    assert game.winner_id == "first"
+    assert game.pot == 8
+    assert players[0].coins == 24
+    assert players[0].payout == 8
+    assert game.public_state("second")["your_hand"] == ["AC", "KC", "QC"]
+    assert game.public_state("second")["players"][0]["cards"] == ["QC", "QH", "QS"]
+
+
+def test_teen_patti_show_fee_rejection_does_not_partially_debit_players():
+    players = [
+        TeenPattiPlayer("first", "First"),
+        TeenPattiPlayer("second", "Second"),
+    ]
+    game = TeenPattiGame(players)
+    game.start(seed=12)
+    players[1].coins = 0
+    before_pot = game.pot
+    before_coins = [player.coins for player in players]
+
+    with pytest.raises(ValueError, match="Both remaining players"):
+        game.act("first", "show")
+
+    assert game.status == "playing"
+    assert game.pot == before_pot
+    assert [player.coins for player in players] == before_coins
+
+
+def test_teen_patti_private_hands_topup_limit_and_persisted_history(
+    monkeypatch, tmp_path
+):
+    host, _ = build_client(tmp_path / "teen-patti.sqlite", monkeypatch)
+    guest = TestClient(host.app)
+    stranger = TestClient(host.app)
+    sign_in(host, "tp-host", "tp-host@example.test")
+    sign_in(guest, "tp-guest", "tp-guest@example.test")
+    sign_in(stranger, "tp-outsider", "tp-outsider@example.test")
+
+    account = host.get("/auth/me/profile")
+    assert account.status_code == 200
+    assert account.json()["email"] == "tp-host@example.test"
+    assert account.json()["verified_email"] is True
+    assert account.json()["stats"]["games_played"] == 0
+    updated = host.patch(
+        "/auth/me/profile",
+        json={"display_name": "Table Boss", "status": "Cards before chores"},
+        headers={"Origin": ORIGIN},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["display_name"] == "Table Boss"
+    assert updated.json()["status"] == "Cards before chores"
+    assert updated.json()["email"] == "tp-host@example.test"
+    assert host.patch(
+        "/auth/me/profile",
+        json={"display_name": "   ", "status": ""},
+        headers={"Origin": ORIGIN},
+    ).status_code == 422
+
+    created = host.post(
+        "/teen-patti/rooms",
+        json={"player_name": "Table Boss"},
+        headers={"Origin": ORIGIN},
+    )
+    assert created.status_code == 200
+    game_id = created.json()["game_id"]
+    assert stranger.get(f"/teen-patti/rooms/{game_id}").status_code == 403
+    joined = guest.post(
+        f"/teen-patti/rooms/{game_id}/join",
+        json={"player_name": "Guest"},
+        headers={"Origin": ORIGIN},
+    )
+    assert joined.status_code == 200
+    assert host.post(
+        f"/teen-patti/rooms/{game_id}/start",
+        json={"hands": 3},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    assert stranger.post(
+        f"/teen-patti/rooms/{game_id}/spectate",
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    spectator_state = stranger.get(
+        f"/teen-patti/rooms/{game_id}/state"
+    ).json()
+    assert spectator_state["your_hand"] is None
+    assert spectator_state["available_actions"] == []
+
+    before_see = host.get(f"/teen-patti/rooms/{game_id}/state").json()
+    assert before_see["your_hand"] is None
+    assert len(before_see["players"]) == 2
+    assert "cards" not in host.get(f"/teen-patti/rooms/{game_id}").text
+
+    for _ in range(3):
+        response = host.post(
+            f"/teen-patti/rooms/{game_id}/action",
+            json={"action": "top_up"},
+            headers={"Origin": ORIGIN},
+        )
+        assert response.status_code == 200
+    fourth_top_up = host.post(
+        f"/teen-patti/rooms/{game_id}/action",
+        json={"action": "top_up"},
+        headers={"Origin": ORIGIN},
+    )
+    assert fourth_top_up.status_code == 409
+    host_state = host.get(f"/teen-patti/rooms/{game_id}/state").json()
+    assert host_state["your_hand"] is None
+    host_player = next(
+        player for player in host_state["players"]
+        if player["id"] == created.json()["player_id"]
+    )
+    assert host_player["coins"] == 78
+    assert host_player["top_ups"] == 3
+    assert guest.get(f"/teen-patti/rooms/{game_id}/state").json()["your_hand"] is None
+
+    assert host.post(
+        f"/teen-patti/rooms/{game_id}/action",
+        json={"action": "fold"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    for _ in range(2):
+        assert host.get(f"/teen-patti/rooms/{game_id}").json()["status"] == (
+            "hand_complete"
+        )
+        assert host.post(
+            f"/teen-patti/rooms/{game_id}/next-hand",
+            headers={"Origin": ORIGIN},
+        ).status_code == 200
+        next_hand_state = host.get(
+            f"/teen-patti/rooms/{game_id}/state"
+        ).json()
+        assert next_hand_state["hands_played"] == _ + 1
+        assert next(
+            player for player in next_hand_state["players"]
+            if player["id"] == created.json()["player_id"]
+        )["top_ups"] == 3
+        assert host.post(
+            f"/teen-patti/rooms/{game_id}/action",
+            json={"action": "fold"},
+            headers={"Origin": ORIGIN},
+        ).status_code == 200
+    finished = guest.get(f"/teen-patti/rooms/{game_id}/state").json()
+    assert finished["status"] == "finished"
+    assert finished["hands_played"] == 3
+    assert finished["winner_id"] == joined.json()["player_id"]
+    assert all(player["cards"] is None for player in finished["players"])
+
+    profile = host.get("/auth/me/profile").json()
+    assert profile["stats"]["games_played"] == 1
+    assert profile["stats"]["teen_patti_games"] == 1
+    assert profile["stats"]["teen_patti_top_ups"] == 3
+    assert profile["stats"]["teen_patti_top_up_coins"] == 60
+    match = host.get("/auth/me/matches").json()[0]
+    assert match["game_type"] == "teen_patti"
+    assert match["my_game_data"]["top_ups"] == 3
+    assert match["game_data"]["hands_played"] == 3
+    assert len(match["game_data"]["hand_results"]) == 3
+    assert len(host.get("/auth/me/matches").json()) == 1
+
+    rematch = host.post(
+        f"/teen-patti/rooms/{game_id}/rematch",
+        json={"hands": 5},
+        headers={"Origin": ORIGIN},
+    )
+    assert rematch.status_code == 200
+    rematch_state = host.get(f"/teen-patti/rooms/{game_id}/state").json()
+    assert rematch_state["hands_played"] == 0
+    assert rematch_state["hands_limit"] == 5
+    assert next(
+        player for player in rematch_state["players"]
+        if player["id"] == created.json()["player_id"]
+    )["top_ups"] == 0
+    assert next(
+        player for player in rematch_state["players"]
+        if player["id"] == created.json()["player_id"]
+    )["coins"] == 18
+
+
+def test_teen_patti_eliminated_player_can_only_spectate(
+    monkeypatch, tmp_path
+):
+    host, _ = build_client(tmp_path / "teen-patti-eliminated.sqlite", monkeypatch)
+    guest = TestClient(host.app)
+    third = TestClient(host.app)
+    sign_in(host, "tp-eliminated-host", "eliminated-host@example.test")
+    sign_in(guest, "tp-eliminated-guest", "eliminated-guest@example.test")
+    sign_in(third, "tp-eliminated-third", "eliminated-third@example.test")
+
+    created = host.post(
+        "/teen-patti/rooms",
+        json={"player_name": "Host"},
+        headers={"Origin": ORIGIN},
+    ).json()
+    game_id = created["game_id"]
+    for client, player_name in ((guest, "Guest"), (third, "Third")):
+        assert client.post(
+            f"/teen-patti/rooms/{game_id}/join",
+            json={"player_name": player_name},
+            headers={"Origin": ORIGIN},
+        ).status_code == 200
+    room_key = f"teen-patti:{game_id}"
+    host.app.state.teen_patti_manager.store.data[room_key].players[0].coins = 3
+    assert host.post(
+        f"/teen-patti/rooms/{game_id}/start",
+        json={"hands": 3},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    host.app.state.teen_patti_manager.store.data[room_key].players[0].coins = 1
+
+    for client in (host, guest):
+        assert client.post(
+            f"/teen-patti/rooms/{game_id}/action",
+            json={"action": "fold"},
+            headers={"Origin": ORIGIN},
+        ).status_code == 200
+
+    out_room = host.get(f"/teen-patti/rooms/{game_id}").json()
+    assert out_room["status"] == "hand_complete"
+    assert out_room["is_eliminated"] is True
+    out_state = host.get(f"/teen-patti/rooms/{game_id}/state").json()
+    assert out_state["your_hand"] is None
+    assert out_state["available_actions"] == []
+
+    next_hand = host.post(
+        f"/teen-patti/rooms/{game_id}/next-hand",
+        headers={"Origin": ORIGIN},
+    )
+    assert next_hand.status_code == 200
+    watched_state = host.get(f"/teen-patti/rooms/{game_id}/state").json()
+    assert watched_state["is_spectator"] is True
+    assert watched_state["your_hand"] is None
+    assert watched_state["available_actions"] == []
+
+
+def test_friends_and_room_invites_are_private_and_actionable(
+    monkeypatch, tmp_path
+):
+    host, _ = build_client(tmp_path / "friends.sqlite", monkeypatch)
+    friend = TestClient(host.app)
+    stranger = TestClient(host.app)
+    sign_in(host, "social-host", "social-host@example.test")
+    sign_in(friend, "social-friend", "social-friend@example.test")
+    sign_in(stranger, "social-stranger", "social-stranger@example.test")
+
+    host_social = host.get("/social/me").json()
+    friend_social = friend.get("/social/me").json()
+    assert host_social["friend_code"].startswith("PA")
+    assert "email" not in host_social
+    requested = friend.post(
+        "/social/requests",
+        json={"friend_code": host_social["friend_code"].lower()},
+        headers={"Origin": ORIGIN},
+    )
+    assert requested.status_code == 200
+    incoming = host.get("/social/me").json()["incoming_requests"]
+    assert incoming[0]["display_name"] == "Player"
+    accepted = host.post(
+        f"/social/requests/{requested.json()['request_id']}/respond",
+        json={"accept": True},
+        headers={"Origin": ORIGIN},
+    )
+    assert accepted.status_code == 200
+    friend_id = host.app.state.auth.identity_for_token(
+        friend.cookies.get("bluff_session")
+    ).user_id
+    host_id = host.app.state.auth.identity_for_token(
+        host.cookies.get("bluff_session")
+    ).user_id
+    assert host.get("/social/me").json()["friends"][0]["id"] == friend_id
+    assert friend_social["friend_code"] != host_social["friend_code"]
+
+    room = host.post(
+        "/games",
+        json={"player_name": "Host"},
+        headers={"Origin": ORIGIN},
+    ).json()
+    assert stranger.post(
+        f"/games/{room['game_id']}/join",
+        json={"player_name": "Stranger"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    non_friend = stranger.post(
+        "/social/invites",
+        json={
+            "recipient_id": host_id,
+            "game_type": "bluff",
+            "room_code": room["game_id"],
+        },
+        headers={"Origin": ORIGIN},
+    )
+    assert non_friend.status_code == 403
+    host_social = host.get("/social/me").json()
+    friend_id = host_social["friends"][0]["id"]
+    sent = host.post(
+        "/social/invites",
+        json={
+            "recipient_id": friend_id,
+            "game_type": "bluff",
+            "room_code": room["game_id"],
+        },
+        headers={"Origin": ORIGIN},
+    )
+    assert sent.status_code == 200
+    inbox = friend.get("/social/invites").json()
+    assert inbox[0]["direction"] == "incoming"
+    assert inbox[0]["room_code"] == room["game_id"]
+    joined_invite = friend.post(
+        f"/social/invites/{sent.json()['invite_id']}/respond",
+        json={"accept": True},
+        headers={"Origin": ORIGIN},
+    )
+    assert joined_invite.status_code == 200
+    assert joined_invite.json() == {
+        "accepted": True,
+        "game_type": "bluff",
+        "room_code": room["game_id"],
+    }
+
+    teen_room = host.post(
+        "/teen-patti/rooms",
+        json={"player_name": "Host"},
+        headers={"Origin": ORIGIN},
+    ).json()
+    teen_invite = host.post(
+        "/social/invites",
+        json={
+            "recipient_id": friend_id,
+            "game_type": "teen_patti",
+            "room_code": teen_room["game_id"],
+        },
+        headers={"Origin": ORIGIN},
+    )
+    assert teen_invite.status_code == 200
+    teen_inbox = friend.get("/social/invites").json()
+    assert any(
+        invite["game_type"] == "teen_patti"
+        and invite["room_code"] == teen_room["game_id"]
+        for invite in teen_inbox
+    )

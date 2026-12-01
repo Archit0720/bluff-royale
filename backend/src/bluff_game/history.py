@@ -31,6 +31,8 @@ class Match(Base):
     finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     players_json: Mapped[str] = mapped_column(Text)
     standings_json: Mapped[str] = mapped_column(Text)
+    game_type: Mapped[str] = mapped_column(String(24), default="bluff", server_default="bluff")
+    game_data_json: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
 
 
 class MatchParticipation(Base):
@@ -86,6 +88,30 @@ class History:
                         "picture VARCHAR(2048)"
                     )
                 )
+                connection.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS status "
+                        "VARCHAR(80) NOT NULL DEFAULT ''"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS friend_code "
+                        "VARCHAR(12)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "ALTER TABLE matches ADD COLUMN IF NOT EXISTS game_type "
+                        "VARCHAR(24) NOT NULL DEFAULT 'bluff'"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "ALTER TABLE matches ADD COLUMN IF NOT EXISTS game_data_json "
+                        "TEXT NOT NULL DEFAULT '{}'"
+                    )
+                )
             else:
                 columns = {
                     column["name"]
@@ -102,6 +128,67 @@ class History:
                     connection.execute(
                         text("ALTER TABLE users ADD COLUMN picture VARCHAR(2048)")
                     )
+                if "status" not in columns:
+                    connection.execute(
+                        text(
+                            "ALTER TABLE users ADD COLUMN status "
+                            "VARCHAR(80) NOT NULL DEFAULT ''"
+                        )
+                    )
+                if "friend_code" not in columns:
+                    connection.execute(
+                        text("ALTER TABLE users ADD COLUMN friend_code VARCHAR(12)")
+                    )
+                match_columns = {
+                    column["name"]
+                    for column in inspect(connection).get_columns("matches")
+                }
+                if "game_type" not in match_columns:
+                    connection.execute(
+                        text(
+                            "ALTER TABLE matches ADD COLUMN game_type "
+                            "VARCHAR(24) NOT NULL DEFAULT 'bluff'"
+                        )
+                    )
+                if "game_data_json" not in match_columns:
+                    connection.execute(
+                        text(
+                            "ALTER TABLE matches ADD COLUMN game_data_json "
+                            "TEXT NOT NULL DEFAULT '{}'"
+                        )
+                    )
+            from .auth import new_friend_code
+
+            existing_codes = {
+                row[0]
+                for row in connection.execute(
+                    text(
+                        "SELECT friend_code FROM users "
+                        "WHERE friend_code IS NOT NULL AND friend_code != ''"
+                    )
+                )
+            }
+            missing_users = connection.execute(
+                text(
+                    "SELECT id FROM users "
+                    "WHERE friend_code IS NULL OR friend_code = ''"
+                )
+            ).all()
+            for (user_id,) in missing_users:
+                code = new_friend_code()
+                while code in existing_codes:
+                    code = new_friend_code()
+                connection.execute(
+                    text("UPDATE users SET friend_code = :code WHERE id = :user_id"),
+                    {"code": code, "user_id": user_id},
+                )
+                existing_codes.add(code)
+            connection.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_friend_code "
+                    "ON users (friend_code)"
+                )
+            )
         self.Session = sessionmaker(self.engine)
 
     def record_metric(self, name):
@@ -144,7 +231,14 @@ class History:
                 started_at=datetime.fromtimestamp(room.started_at, tz=timezone.utc),
                 finished_at=datetime.now(timezone.utc),
                 players_json=json.dumps(
-                    [{"id": player.id, "name": player.name} for player in room.game.players]
+                    [
+                        {
+                            "id": player.id,
+                            "name": player.name,
+                            "user_id": room.seat_users.get(player.id),
+                        }
+                        for player in room.game.players
+                    ]
                 ),
                 standings_json=json.dumps(room.game.finishing_order),
             )
@@ -154,6 +248,78 @@ class History:
                 session.add(
                     MatchParticipation(match_id=match.id, user_id=user_id)
                 )
+        room.history_saved = True
+
+    def save_teen_patti(self, room):
+        if room.history_saved:
+            return
+        from .api.teen_patti_manager import TeenPattiManager
+
+        standings = TeenPattiManager.match_standings(room)
+        winner_id = standings[0]["id"]
+        player_data = [
+            {
+                "id": player.id,
+                "user_id": room.seat_users[player.id],
+                "name": player.name,
+                "coins": player.coins,
+                "top_ups": player.top_ups,
+                "top_up_coins": player.top_ups * 20,
+                "contributed": next(
+                    result["contributed"]
+                    for result in standings
+                    if result["id"] == player.id
+                ),
+                "payout": next(
+                    result["payout"]
+                    for result in standings
+                    if result["id"] == player.id
+                ),
+                "net": next(
+                    result["net"]
+                    for result in standings
+                    if result["id"] == player.id
+                ),
+                "lost": next(
+                    result["lost"]
+                    for result in standings
+                    if result["id"] == player.id
+                ),
+                "eliminated": player.eliminated,
+            }
+            for player in room.players
+        ]
+        data = {
+            "winner_id": winner_id,
+            "hands_played": room.hands_played,
+            "hands_limit": room.hands_limit,
+            "hand_results": room.hand_results,
+            "standings": standings,
+            "players": player_data,
+        }
+        with self.Session.begin() as session:
+            match = Match(
+                room_code=room.id,
+                started_at=datetime.fromtimestamp(room.started_at, tz=timezone.utc),
+                finished_at=datetime.now(timezone.utc),
+                players_json=json.dumps(
+                    [
+                        {
+                            "id": player.id,
+                            "name": player.name,
+                            "user_id": room.seat_users[player.id],
+                        }
+                        for player in room.players
+                    ]
+                ),
+                standings_json=json.dumps([item["id"] for item in standings]),
+                game_type="teen_patti",
+                game_data_json=json.dumps(data),
+            )
+            session.add(match)
+            session.flush()
+            for user_id in set(room.seat_users.values()):
+                session.add(MatchParticipation(match_id=match.id, user_id=user_id))
         room.history_saved = True
 
     def by_user(self, user_id, limit=20):
@@ -168,10 +334,35 @@ class History:
             return [
                 {
                     "room_code": row.room_code,
+                    "game_type": row.game_type,
                     "started_at": row.started_at,
                     "finished_at": row.finished_at,
-                    "players": json.loads(row.players_json),
+                    "players": [
+                        {"id": player["id"], "name": player["name"]}
+                        for player in json.loads(row.players_json)
+                    ],
                     "standings": json.loads(row.standings_json),
+                    "game_data": {
+                        key: value
+                        for key, value in json.loads(
+                            row.game_data_json or "{}"
+                        ).items()
+                        if key != "players"
+                    },
+                    "my_game_data": next(
+                        (
+                            {
+                                key: value
+                                for key, value in player.items()
+                                if key != "user_id"
+                            }
+                            for player in json.loads(
+                                row.game_data_json or "{}"
+                            ).get("players", [])
+                            if player.get("user_id") == user_id
+                        ),
+                        None,
+                    ),
                 }
                 for row in rows
             ]

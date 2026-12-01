@@ -1,0 +1,300 @@
+.page {
+  position: relative;
+}
+
+.back {
+  position: absolute;
+  top: 20px;
+  left: max(16px, calc((100vw - 1120px) / 2));
+  border-radius: 999px;
+  background: #101b14eF;
+  box-shadow: 0 6px 20px #0005;
+  transition: color .18s ease, border-color .18s ease, background .18s ease, transform .18s ease;
+}
+
+.page > .account-chip {
+  position: absolute;
+  top: 16px;
+  right: max(16px, calc((100vw - 1120px) / 2));
+}
+
+button {
+  transition: filter .18s ease, box-shadow .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+  box-shadow: 0 7px 18px #0005;
+}
+
+button:active:not(:disabled) {
+  transform: translateY(0) scale(.98);
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+.menu nav button {
+  border-radius: 10px;
+  box-shadow: 0 8px 24px #0003;
+}
+
+.gold,
+.dark,
+.spectate-button,
+.game-card button,
+.tp-actions button,
+.room-invite button {
+  border-radius: 8px;
+}
+
+.room-invite {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  width: min(100%, 560px);
+  margin: 12px auto;
+}
+
+.room-invite-actions,
+.room-invite-friend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.room-invite-actions button,
+.room-invite-friend button {
+  min-height: 38px;
+  padding: 8px 12px;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: .06em;
+}
+
+.room-invite-friend select {
+  min-width: min(240px, 100%);
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid #53654f;
+  border-radius: 7px;
+  background: #0b1710;
+  color: #f3ead4;
+}
+
+.room-invite-friend > p,
+.room-invite-message,
+.room-invite-error {
+  margin: 0;
+  color: #9eac9f;
+  font-size: 11px;
+}
+
+.room-invite-message {
+  color: #9de0ac;
+}
+
+.room-invite-error {
+  color: #ffaaa0;
+}
+
+.game > .room-invite {
+  max-width: 760px;
+  padding: 7px 12px;
+  border-bottom: 1px solid #263d2e;
+  background: #07100be8;
+}
+
+.friends-panel {
+  width: min(760px, 94vw) !important;
+  padding: clamp(18px, 4vw, 32px);
+  border: 1px solid #796538;
+  background: linear-gradient(145deg, #10271a, #08110c);
+  box-shadow: 0 24px 70px #0009;
+}
+
+.friends-panel > h2 {
+  margin: 8px 0 20px;
+  font-size: clamp(28px, 7vw, 42px);
+}
+
+.friend-code-card,
+.friend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #34483a;
+  background: #0a1710;
+}
+
+.friend-code-card > div,
+.friend-row > div:first-child {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.friend-code-card small,
+.friend-row small {
+  color: #87958a;
+  font-size: 10px;
+}
+
+.friend-code-card b {
+  color: #f0d47a;
+  font-size: 20px;
+  letter-spacing: .18em;
+}
+
+.friend-add-form {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0;
+}
+
+.friend-add-form label {
+  color: #b7c1ba;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: .12em;
+}
+
+.friend-add-form > div {
+  display: flex;
+  gap: 8px;
+}
+
+.friend-add-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #3c4d43;
+  background: #08100c;
+  color: #fff;
+  letter-spacing: .1em;
+}
+
+.friend-add-form button {
+  min-height: 42px;
+  padding: 8px 12px;
+  font-size: 10px;
+}
+
+.friends-section {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.friends-section h3 {
+  margin: 0;
+  color: #e8c66d;
+  font-size: 12px;
+  letter-spacing: .12em;
+}
+
+.friend-row {
+  flex-wrap: wrap;
+}
+
+.friend-row > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.friend-row button {
+  min-height: 34px;
+  padding: 6px 9px;
+  font-size: 9px;
+}
+
+.friend-identity {
+  display: flex !important;
+  align-items: center;
+  gap: 9px !important;
+}
+
+.friend-identity img,
+.friend-identity > span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  color: #16150f;
+  background: var(--gold);
+  font-weight: 900;
+}
+
+.friend-identity div {
+  display: grid;
+  gap: 4px;
+}
+
+.friend-row > span,
+.outgoing-requests small {
+  color: #9eac9f;
+  font-size: 10px;
+}
+
+.outgoing-requests {
+  display: grid;
+  gap: 6px;
+}
+
+.rules-game-heading {
+  margin: 28px 0 12px;
+  color: #f0d47a;
+  letter-spacing: .14em;
+}
+
+.friends-page .empty {
+  margin: 0;
+  color: #98a69d;
+}
+
+@media (max-width: 600px) {
+  .page > .account-chip {
+    top: 12px;
+    right: 12px;
+    max-width: 60vw;
+  }
+
+  .back {
+    top: 14px;
+    left: 12px;
+  }
+
+  .friend-add-form > div {
+    flex-direction: column;
+  }
+
+  .friend-row {
+    align-items: flex-start;
+  }
+
+  .room-invite-actions button {
+    flex: 1 1 150px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

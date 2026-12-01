@@ -16,6 +16,9 @@ from .routes import router
 from .auth_routes import router as auth_router
 from .analytics_routes import router as analytics_router
 from .feedback_routes import router as feedback_router
+from .teen_patti_manager import TeenPattiManager
+from .teen_patti_routes import router as teen_patti_router
+from .social_routes import router as social_router
 
 
 @asynccontextmanager
@@ -25,13 +28,14 @@ async def lifespan(app):
     app.state.history = history
     app.state.auth = AuthService(history.Session, GOOGLE_CLIENT_ID)
     app.state.manager = Manager(store, history)
+    app.state.teen_patti_manager = TeenPattiManager(store, history)
 
     yield
 
 
 app = FastAPI(
-    title="Bluff Royale API",
-    version="0.8.0",
+    title="PlayAdda API",
+    version="0.9.0",
     lifespan=lifespan,
 )
 
@@ -49,12 +53,14 @@ app.include_router(router)
 app.include_router(auth_router)
 app.include_router(analytics_router)
 app.include_router(feedback_router)
+app.include_router(teen_patti_router)
+app.include_router(social_router)
 
 
 @app.get("/health")
 def health():
     return {
         "status": "ok",
-        "version": "0.8.0",
+        "version": "0.9.0",
         "room_storage": "memory",
     }

@@ -42,7 +42,7 @@ def _send_feedback(message: str):
     email = EmailMessage()
     email["From"] = SMTP_USERNAME or FEEDBACK_TO_EMAIL
     email["To"] = FEEDBACK_TO_EMAIL
-    email["Subject"] = "Bluff Royale feedback"
+    email["Subject"] = "PlayAdda feedback"
     email.set_content(message)
 
     if SMTP_PORT == 465:

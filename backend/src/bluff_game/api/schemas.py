@@ -7,6 +7,32 @@ class StrictRequest(BaseModel):model_config=ConfigDict(extra='forbid')
 class NameRequest(StrictRequest):player_name:str=Field(min_length=1,max_length=30)
 class CreateRoomRequest(NameRequest):deck_count:int=Field(default=1,ge=1,le=3)
 class ActionRequest(StrictRequest):pass
+class TeenPattiActionRequest(ActionRequest):
+    action: Literal["see", "chaal", "fold", "show", "top_up"]
+class TeenPattiStartRequest(ActionRequest):
+    hands: Literal[3, 5, 10] = 5
+class FriendCodeRequest(ActionRequest):
+    friend_code: str = Field(min_length=12, max_length=12)
+
+    @field_validator("friend_code")
+    @classmethod
+    def normalize_friend_code(cls, value):
+        return value.strip().upper()
+
+
+class GameInviteRequest(ActionRequest):
+    recipient_id: str = Field(min_length=1, max_length=36)
+    game_type: Literal["bluff", "teen_patti"]
+    room_code: str = Field(min_length=5, max_length=12)
+
+    @field_validator("room_code")
+    @classmethod
+    def normalize_room_code(cls, value):
+        return value.strip().upper()
+
+
+class RespondRequest(ActionRequest):
+    accept: bool
 class PlayRequest(ActionRequest):card_indices:list[int]=Field(min_length=1);claimed_rank:Rank|None=None
 class EmoteRequest(StrictRequest):
     emote: Literal[

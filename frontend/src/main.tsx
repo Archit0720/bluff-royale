@@ -2,15 +2,23 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiError, api } from './api';
 import GoogleSignIn from './GoogleSignIn';
+import FriendsHub from './FriendsHub';
 import RoyaleTable from './RoyaleTable';
+import RoomInvitePanel from './RoomInvitePanel';
+import TeenPatti from './TeenPatti';
 import { useRoyaleAudio } from './royale-audio';
 import './style.css';
 import './entry-flow.css';
+import './polish.css';
 
 type Screen =
   | 'splash'
   | 'menu'
+  | 'games'
   | 'signin'
+  | 'profile'
+  | 'friends'
+  | 'teen-patti'
   | 'play'
   | 'rules'
   | 'options'
@@ -19,7 +27,9 @@ type Screen =
   | 'lobby'
   | 'game';
 type Session = { gameId: string; playerId: string; name: string; spectating?: boolean };
-type Profile = { display_name: string; picture: string | null };
+type GameType = 'bluff' | 'teen_patti';
+type InviteTarget = { gameType: GameType; roomCode: string; screen: 'play' | 'teen-patti' };
+type Profile = { display_name: string; picture: string | null; status?: string };
 type EmoteName = 'laugh' | 'wow' | 'clap' | 'heart' | 'bluff' | 'cool' | 'fire' | 'crown' | 'eyes' | 'sweat' | 'shrug';
 type DialogueName =
   | 'arre_bhai'
@@ -142,10 +152,21 @@ function describeEvent(event: any, players: any[]) {
 }
 
 function App() {
+  const [inviteTarget] = useState<InviteTarget | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const roomCode = params.get('room')?.trim().toUpperCase() || '';
+    const gameType = params.get('game') === 'teen_patti' ? 'teen_patti' : 'bluff';
+    if (!/^[A-Z0-9]{5,12}$/.test(roomCode)) return null;
+    return {
+      gameType,
+      roomCode,
+      screen: gameType === 'teen_patti' ? 'teen-patti' : 'play',
+    };
+  });
   const [screen, setScreen] = useState<Screen>('splash');
   const [load, setLoad] = useState(0);
   const [name, setName] = useState(localStorage.getItem('br_name') || '');
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(inviteTarget?.roomCode || '');
   const [deckCount, setDeckCount] = useState(1);
   const [session, setSession] = useState<Session | null>(null);
   const [room, setRoom] = useState<any>(null);
@@ -155,7 +176,7 @@ function App() {
   const [error, setError] = useState('');
   const [authError, setAuthError] = useState('');
   const [auth, setAuth] = useState<AuthState>({ status: 'checking' });
-  const [authIntent, setAuthIntent] = useState<'play' | 'history' | null>(null);
+  const [authIntent, setAuthIntent] = useState<'play' | 'history' | 'profile' | 'friends' | 'invite' | null>(null);
   const [returnScreen, setReturnScreen] = useState<Screen>('menu');
   const [busy, setBusy] = useState(false);
   const [pausePanel, setPausePanel] = useState<'menu' | 'options'>('menu');
@@ -169,6 +190,10 @@ function App() {
   const [sound, setSound] = useState(localStorage.getItem('br_sound') !== 'off');
   const [motion, setMotion] = useState(localStorage.getItem('br_motion') !== 'off');
   const [history, setHistory] = useState<any[]>([]);
+  const [profileData, setProfileData] = useState<any>(null);
+  const [profileName, setProfileName] = useState('');
+  const [profileStatus, setProfileStatus] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackStatus, setFeedbackStatus] = useState('');
   const [feedbackSending, setFeedbackSending] = useState(false);
@@ -294,32 +319,53 @@ function App() {
   useEffect(() => {
     if (!authIntent || auth.status === 'checking' || auth.status === 'signing_in') return;
     if (auth.status === 'signed_out') {
-      setReturnScreen('menu');
+      setReturnScreen(authIntent === 'invite' ? inviteTarget?.screen || 'menu' : 'menu');
       setScreen('signin');
       return;
     }
     const intent = authIntent;
     setAuthIntent(null);
     if (intent === 'play') {
-      setScreen('play');
+      setScreen('games');
+    } else if (intent === 'profile') {
+      void openProfile();
+    } else if (intent === 'friends') {
+      setScreen('friends');
+    } else if (intent === 'invite') {
+      setScreen(inviteTarget?.screen || 'menu');
     } else {
       void openHistory();
     }
-  }, [auth.status, authIntent]);
+  }, [auth.status, authIntent, inviteTarget]);
+
+  useEffect(() => {
+    if (
+      inviteTarget
+      && auth.status === 'signed_out'
+      && screen === inviteTarget.screen
+      && authIntent === null
+    ) {
+      setAuthIntent('invite');
+    }
+  }, [auth.status, authIntent, inviteTarget, screen]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       setLoad((value) => {
         if (value >= 100) {
           window.clearInterval(timer);
-          window.setTimeout(() => setScreen((current) => current === 'splash' ? 'menu' : current), 350);
+          window.setTimeout(() => setScreen((current) => (
+            current === 'splash'
+              ? inviteTarget?.screen || 'menu'
+              : current
+          )), 350);
           return 100;
         }
         return Math.min(100, value + 7);
       });
     }, 80);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [inviteTarget]);
 
   async function handleRequestError(cause: unknown, retry?: () => Promise<any>) {
     const message = cause instanceof Error ? cause.message : 'The request failed.';
@@ -396,7 +442,48 @@ function App() {
     }
   }
 
-  function requestEntry(intent: 'play' | 'history') {
+  async function openProfile() {
+    setError('');
+    setScreen('profile');
+    setReturnScreen('profile');
+    try {
+      const profile = await api.profile();
+      setProfileData(profile);
+      setProfileName(profile.display_name);
+      setProfileStatus(profile.status || '');
+    } catch (cause) {
+      await handleRequestError(cause, async () => {
+        const profile = await api.profile();
+        setProfileData(profile);
+        setProfileName(profile.display_name);
+        setProfileStatus(profile.status || '');
+      });
+    }
+  }
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (profileSaving) return;
+    setProfileSaving(true);
+    setError('');
+    try {
+      const profile = await api.updateProfile(profileName, profileStatus);
+      setProfileData(profile);
+      setProfileName(profile.display_name);
+      setProfileStatus(profile.status || '');
+      if (auth.status === 'signed_in') {
+        setAuth({ ...auth, profile: { ...auth.profile, display_name: profile.display_name } });
+      }
+      setName(profile.display_name);
+      localStorage.setItem('br_name', profile.display_name);
+    } catch (cause) {
+      await handleRequestError(cause);
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
+  function requestEntry(intent: 'play' | 'history' | 'profile' | 'friends') {
     setAuthError('');
     setError('');
     setAuthIntent(intent);
@@ -539,27 +626,38 @@ function App() {
     if (auth.status === 'checking') {
       return <div className="account-chip" role="status">CHECKING SESSION…</div>;
     }
-    return <button className="account-signin" onClick={() => requestEntry('play')}>SIGN IN</button>;
+    return <button className="account-signin" onClick={() => requestEntry('profile')}>SIGN IN</button>;
   }
 
-  useRoyaleAudio(
+  const playUiSound = useRoyaleAudio(
     sound,
-    screen === 'game' && game?.status === 'playing',
+    (screen === 'game' && game?.status === 'playing') || screen === 'teen-patti',
     game?.pile_size ?? 0,
     latestGameEvent?.at
       ? `${latestGameEvent.type}:${latestGameEvent.type === 'challenge' ? latestGameEvent.was_bluff ? 'bluff' : 'truth' : ''}:${latestGameEvent.at}`
       : '',
   );
 
+  useEffect(() => {
+    const handleClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const control = event.target.closest('button:not(:disabled), a[href]');
+      if (!control) return;
+      playUiSound(control.classList.contains('gold') ? 'confirm' : 'tap');
+    };
+    window.addEventListener('click', handleClick);
+    return () => window.removeEventListener('click', handleClick);
+  }, [playUiSound]);
+
   if (screen === 'splash') {
     return (
       <main className="splash">
         <div className="suits">♠ <i>♥</i> ♣ <i>♦</i></div>
-        <h1>BLUFF <span>ROYALE</span></h1>
-        <p>THE TABLE REMEMBERS EVERY LIE</p>
+        <h1>PLAY<span>ADDA</span></h1>
+        <p>YOUR NEXT GAME STARTS HERE</p>
         <div className="loader"><b style={{ width: `${load}%` }} /></div>
-        <small>SHUFFLING THE DECK · {load}%</small>
-        <footer>© 2026 BLUFF ROYALE · ALL RIGHTS RESERVED</footer>
+        <small>SETTING UP THE LOBBY · {load}%</small>
+        <footer>© 2026 PLAYADDA · ALL RIGHTS RESERVED</footer>
       </main>
     );
   }
@@ -571,7 +669,7 @@ function App() {
       <main className="page signin-page">
         {back}
         <section className="signin-panel" aria-labelledby="signin-title">
-          <span className="eyebrow">BLUFF ROYALE</span>
+          <span className="eyebrow">PLAYADDA</span>
           <h2 id="signin-title">TAKE A SEAT</h2>
           <p>Sign in to create or join a private table and see your match history.</p>
           {auth.status === 'signing_in' && <p role="status">Signing in…</p>}
@@ -607,13 +705,15 @@ function App() {
         <div className="brand">
           <div className="menu-account">{accountChip()}</div>
           <span>♠</span>
-          <h1>BLUFF<br /><b>ROYALE</b></h1>
-          <p>Trust nobody. Remember everything.</p>
+          <h1>PLAY<b>ADDA</b></h1>
+          <p>Pick a game. Bring your people.</p>
           {authError && <div className="auth-status" role="status">{authError}</div>}
           {auth.status === 'checking' && authError && <button className="account-signin" onClick={() => void retrySessionCheck()}>RETRY SESSION CHECK</button>}
         </div>
         <nav>
           <button onClick={() => requestEntry('play')}>▶ <span>PLAY</span></button>
+          <button onClick={() => auth.status === 'signed_in' ? setScreen('friends') : requestEntry('friends')}>♧ <span>FRIENDS &amp; INVITES</span></button>
+          <button onClick={() => auth.status === 'signed_in' ? void openProfile() : requestEntry('profile')}>♙ <span>MY PROFILE</span></button>
           <button onClick={() => setScreen('rules')}>▤ <span>HOW TO PLAY</span></button>
           <button onClick={() => setScreen('guide')}>♛ <span>PLATFORM &amp; CREATOR</span></button>
           <button onClick={() => requestEntry('history')}>◷ <span>PREVIOUS GAMES</span></button>
@@ -648,7 +748,85 @@ function App() {
           )}
           <small className="privacy-note">We count anonymous page visits. Sign-in emails are not used for traffic analytics.</small>
         </section>
-        <footer>BLUFF ROYALE · v0.7 · © 2026</footer>
+        <footer>PLAYADDA · v0.9 · © 2026</footer>
+      </main>
+    );
+  }
+
+  if (screen === 'friends') {
+    return (
+      <FriendsHub
+        onBack={() => setScreen('menu')}
+        onEnterRoom={(gameType, roomCode) => {
+          setCode(roomCode);
+          setScreen(gameType === 'teen_patti' ? 'teen-patti' : 'play');
+        }}
+      />
+    );
+  }
+
+  if (screen === 'games') {
+    return (
+      <main className="page games-page">
+        {back}
+        <section>
+          <span className="eyebrow">CHOOSE YOUR TABLE</span>
+          <h2>SELECT A GAME</h2>
+          <div className="game-catalog">
+            <article className="game-card">
+              <span className="game-card-icon">♠</span>
+              <h3>BLUFF ROYALE</h3>
+              <p>Read the table, sell the lie, and catch the bluff.</p>
+              <button className="gold" onClick={() => setScreen('play')}>PLAY BLUFF</button>
+            </article>
+            <article className="game-card teen-patti-card">
+              <span className="game-card-icon">♛</span>
+              <h3>TEEN PATTI</h3>
+              <p>Three-card showdowns. Virtual coins only. No real-money gambling.</p>
+              <button className="gold" onClick={() => setScreen('teen-patti')}>PLAY TEEN PATTI</button>
+            </article>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  if (screen === 'profile') {
+    return (
+      <main className="page profile-page">
+        {back}{accountChip()}
+        <section className="profile-panel">
+          <span className="eyebrow">YOUR PLAYER CARD</span>
+          <h2>PROFILE</h2>
+          {profileData && (
+            <>
+              <div className="profile-identity">
+                {profileData.picture
+                  ? <img src={profileData.picture} alt="" referrerPolicy="no-referrer" />
+                  : <span>{profileData.display_name.slice(0, 1).toUpperCase()}</span>}
+                <div><b>{profileData.display_name}</b><small>{profileData.status || 'Ready for the next table'}</small></div>
+              </div>
+              <form className="profile-form" onSubmit={(event) => void saveProfile(event)}>
+                <label>DISPLAY NAME<input value={profileName} maxLength={120} required onChange={(event) => setProfileName(event.target.value)} /></label>
+                <label>STATUS<input value={profileStatus} maxLength={80} placeholder="A short line about you" onChange={(event) => setProfileStatus(event.target.value)} /></label>
+                <label>GOOGLE EMAIL<input value={profileData.email} readOnly aria-readonly="true" /><small>Verified by Google and read-only.</small></label>
+                <button className="gold" type="submit" disabled={profileSaving || !profileName.trim()}>{profileSaving ? 'SAVING…' : 'SAVE PROFILE'}</button>
+              </form>
+              <div className="profile-stats">
+                <article><b>{profileData.stats.games_played}</b><span>GAMES PLAYED</span></article>
+                <article><b>{profileData.stats.bluff_wins}</b><span>BLUFF WINS</span></article>
+                <article><b>{profileData.stats.teen_patti_games}</b><span>TEEN PATTI GAMES</span></article>
+                <article><b>{profileData.stats.teen_patti_wins}</b><span>TEEN PATTI WINS</span></article>
+                <article><b>{profileData.stats.teen_patti_won}</b><span>COINS WON</span></article>
+                <article><b>{profileData.stats.teen_patti_lost}</b><span>COINS LOST</span></article>
+                <article><b>{profileData.stats.teen_patti_net > 0 ? '+' : ''}{profileData.stats.teen_patti_net}</b><span>NET COINS</span></article>
+                <article><b>{profileData.stats.teen_patti_top_up_coins}</b><span>FREE TOP-UP COINS</span></article>
+              </div>
+              <button className="dark" onClick={() => void openHistory()}>VIEW GAME HISTORY</button>
+            </>
+          )}
+          {error && <div className="err" role="alert">{error}</div>}
+        </section>
       </main>
     );
   }
@@ -659,6 +837,7 @@ function App() {
         {back}{accountChip()}
         <section>
           <h2>HOW TO PLAY</h2>
+          <h3 className="rules-game-heading">BLUFF</h3>
           <div className="rules">
             <article><b>01</b><h3>OPEN THE ROUND</h3><p>The player holding A♠ opens the first round. A new-round starter chooses any rank and places one or more cards face-down.</p></article>
             <article><b>02</b><h3>KEEP THE CLAIM</h3><p>The claimed rank stays fixed for the whole round. On your turn add cards under that claim, call bluff on the latest contribution, or skip.</p></article>
@@ -666,6 +845,15 @@ function App() {
             <article><b>04</b><h3>SKIPS</h3><p>A new play resets skips. In a two-player round, the other player's skip returns control to the contributor, who may add cards or close the round. With 3+ active players, when every other active player skips, discard the pile and let the latest contributor open a new round.</p></article>
             <article><b>05</b><h3>FINISH</h3><p>Empty your hand to finish. Your final play remains challengeable. Finished players leave turn rotation and the remaining players continue for positions.</p></article>
             <article><b>25</b><h3>SECONDS</h3><p>Every turn has 25 seconds. Ordinary active-turn timeouts become skips. If a new-round starter times out before playing, or control returns to a contributor in a two-player round, the game pauses instead of choosing cards for them.</p></article>
+          </div>
+          <h3 className="rules-game-heading">TEEN PATTI · VIRTUAL COINS ONLY</h3>
+          <div className="rules">
+            <article><b>01</b><h3>START A MATCH</h3><p>The host selects 3, 5, or 10 hands. Each player starts with 20 virtual coins and pays a 2-coin ante at the start of every hand. Balances carry between hands.</p></article>
+            <article><b>02</b><h3>BLIND OR SEEN</h3><p>Choose SEE to privately reveal your three cards, or stay blind. Only you can see your cards; spectators and other players never get your private hand.</p></article>
+            <article><b>03</b><h3>CHAAL</h3><p>On your turn, CHAAL adds the current stake to the pot if you are blind, or twice the current stake if you are seen. The stake rises by one coin after each chaal.</p></article>
+            <article><b>04</b><h3>SHOW OR FOLD</h3><p>Fold to leave the current hand. When only two players remain, a player can call SHOW; both pay twice the current stake and the stronger hand wins the pot.</p></article>
+            <article><b>05</b><h3>HAND RANKS</h3><p>Strongest to weakest: Trail (three of a kind), Pure Sequence (suited run), Sequence (run), Color (same suit), Pair, then High Card. Ties go to the first player in table order.</p></article>
+            <article><b>06</b><h3>MATCH COINS</h3><p>Each player can claim three free 20-coin top-ups for the whole match. They do not reset between hands. If you cannot pay the next ante, you are out of the match but can keep spectating. Coins have no cash value.</p></article>
           </div>
         </section>
       </main>
@@ -703,7 +891,7 @@ function App() {
         <section className="settings">
           <h2>OPTIONS</h2>
           <label>PLAYER NAME<input value={name} onChange={(event) => setName(event.target.value)} onBlur={saveName} /></label>
-          <div><span>SOUND EFFECTS<small>Interface and table sounds</small></span><button className={sound ? 'toggle on' : 'toggle'} onClick={() => { setSound(!sound); localStorage.setItem('br_sound', sound ? 'off' : 'on'); }}>{sound ? 'ON' : 'OFF'}</button></div>
+          <div><span>SOUND &amp; TABLE CUES<small>Original ambient tones, actions, and button clicks</small></span><button className={sound ? 'toggle on' : 'toggle'} onClick={() => { setSound(!sound); localStorage.setItem('br_sound', sound ? 'off' : 'on'); }}>{sound ? 'ON' : 'OFF'}</button></div>
           <div><span>TABLE ANIMATIONS<small>Glow and card motion</small></span><button className={motion ? 'toggle on' : 'toggle'} onClick={() => { setMotion(!motion); localStorage.setItem('br_motion', motion ? 'off' : 'on'); }}>{motion ? 'ON' : 'OFF'}</button></div>
         </section>
       </main>
@@ -719,11 +907,16 @@ function App() {
           {error && <div className="err" role="alert">{error}</div>}
           {history.length ? history.map((match: any, index: number) => (
             <div className="history" key={index}>
-              <b>ROOM {match.room_code}</b>
+              <b>{match.game_type === 'teen_patti' ? 'TEEN PATTI' : 'BLUFF'} · ROOM {match.room_code}</b>
               <span>{new Date(match.finished_at).toLocaleString()}</span>
               <div>{match.standings.map((id: string, place: number) => (
                 <em key={id}>{ord(place + 1)} · {match.players.find((player: any) => player.id === id)?.name}</em>
               ))}</div>
+              {match.game_type === 'teen_patti' && match.my_game_data && (
+                <small className="history-coins">
+                  Your top-ups: {match.my_game_data.top_up_coins} coins · won: {match.my_game_data.payout} · net: {match.my_game_data.net > 0 ? '+' : ''}{match.my_game_data.net}
+                </small>
+              )}
             </div>
           )) : !error && <div className="empty">No completed matches found for your account.</div>}
         </section>
@@ -771,6 +964,16 @@ function App() {
     );
   }
 
+  if (screen === 'teen-patti') {
+    return (
+      <TeenPatti
+        initialName={name || (auth.status === 'signed_in' ? auth.profile.display_name : '')}
+        initialCode={code}
+        onExit={() => setScreen('games')}
+      />
+    );
+  }
+
   if (screen === 'lobby' && session) {
     return (
       <main className="page casino">
@@ -781,6 +984,7 @@ function App() {
           <span className="eyebrow">PRIVATE TABLE</span>
           <h2>{session.gameId}</h2>
           <p>Invite players with this room code</p>
+          {!session.spectating && <RoomInvitePanel gameType="bluff" roomCode={session.gameId} />}
           <div className="seats">
             {room?.players.map((player: any, index: number) => (
               <div className={`seat${player.forfeited ? ' forfeited' : ''}`} key={player.id}>
@@ -884,7 +1088,7 @@ function App() {
     return (
       <main className={`game ${motion ? 'motion' : ''}`}>
         <header>
-          <div className="smallbrand">♠ BLUFF ROYALE</div>
+          <div className="smallbrand">PLAYADDA · BLUFF</div>
           <div>TABLE <b>{session.gameId}</b></div>
           {accountChip()}
           {session.spectating ? (
@@ -894,6 +1098,7 @@ function App() {
           )}
         </header>
         <RoyaleTable game={game} playerId={session.playerId} motion={motion} />
+        {!session.spectating && <RoomInvitePanel gameType="bluff" roomCode={session.gameId} />}
         {tableAnnouncement && (
           <div className={`table-announcement${tableAnnouncement.result ? ' result' : ''}`} role="status" aria-live="polite">
             <b>{tableAnnouncement.title}</b><span>{tableAnnouncement.detail}</span>
@@ -1019,7 +1224,7 @@ function App() {
                 <span>Ⅱ TABLE PAUSED</span>
                 <h2>OPTIONS</h2>
                 <label>PLAYER NAME<input value={name} onChange={(event) => setName(event.target.value)} onBlur={saveName} /></label>
-                <div><span>SOUND EFFECTS</span><button className={sound ? 'toggle on' : 'toggle'} onClick={() => { setSound(!sound); localStorage.setItem('br_sound', sound ? 'off' : 'on'); }}>{sound ? 'ON' : 'OFF'}</button></div>
+                <div><span>SOUND &amp; TABLE CUES</span><button className={sound ? 'toggle on' : 'toggle'} onClick={() => { setSound(!sound); localStorage.setItem('br_sound', sound ? 'off' : 'on'); }}>{sound ? 'ON' : 'OFF'}</button></div>
                 <div><span>TABLE ANIMATIONS</span><button className={motion ? 'toggle on' : 'toggle'} onClick={() => { setMotion(!motion); localStorage.setItem('br_motion', motion ? 'off' : 'on'); }}>{motion ? 'ON' : 'OFF'}</button></div>
                 <button className="dark" onClick={() => setPausePanel('menu')}>BACK TO PAUSE MENU</button>
               </article>

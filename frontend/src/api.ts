@@ -41,6 +41,12 @@ export const api = {
   nonce: () => q('/auth/nonce'),
   login: (credential: string, nonce: string) => post('/auth/google', { credential, nonce }),
   me: () => q('/auth/me'),
+  profile: () => q('/auth/me/profile'),
+  updateProfile: (display_name: string, status: string) =>
+    q('/auth/me/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({ display_name, status }),
+    }),
   logout: () => post('/auth/logout', {}),
   create: (player_name: string, deck_count = 1) =>
     post('/games', { player_name, deck_count }),
@@ -89,7 +95,45 @@ export const api = {
   ) => post(`/games/${gameId}/dialogue`, message),
   leave: (gameId: string) => post(`/games/${gameId}/leave`, {}),
   history: (_playerName?: string) => q('/auth/me/matches'),
+  social: () => q('/social/me'),
+  sendFriendRequest: (friend_code: string) => post('/social/requests', { friend_code }),
+  respondFriendRequest: (requestId: string, accept: boolean) =>
+    post(`/social/requests/${requestId}/respond`, { accept }),
+  removeFriend: (friendId: string) =>
+    q(`/social/friends/${friendId}`, { method: 'DELETE' }),
+  socialInvites: () => q('/social/invites'),
+  sendRoomInvite: (
+    recipient_id: string,
+    game_type: 'bluff' | 'teen_patti',
+    room_code: string,
+  ) => post('/social/invites', { recipient_id, game_type, room_code }),
+  respondRoomInvite: (inviteId: string, accept: boolean) =>
+    post(`/social/invites/${inviteId}/respond`, { accept }),
   recordVisit: () => post('/analytics/visit', {}),
   analytics: () => q('/analytics/summary'),
   feedback: (message: string) => post('/feedback', { message }),
+  teenPattiCreate: (player_name: string) =>
+    post('/teen-patti/rooms', { player_name }),
+  teenPattiJoin: (gameId: string, player_name: string) =>
+    post(`/teen-patti/rooms/${gameId}/join`, { player_name }),
+  teenPattiRoom: (gameId: string) => q(`/teen-patti/rooms/${gameId}`),
+  teenPattiState: (gameId: string) => q(`/teen-patti/rooms/${gameId}/state`),
+  teenPattiStart: (gameId: string, hands: 3 | 5 | 10) =>
+    post(`/teen-patti/rooms/${gameId}/start`, { hands }),
+  teenPattiNextHand: (gameId: string) =>
+    post(`/teen-patti/rooms/${gameId}/next-hand`, {}),
+  teenPattiRematch: (gameId: string, hands: 3 | 5 | 10) =>
+    post(`/teen-patti/rooms/${gameId}/rematch`, { hands }),
+  teenPattiSpectate: (gameId: string) =>
+    post(`/teen-patti/rooms/${gameId}/spectate`, {}),
+  teenPattiLeaveSpectating: (gameId: string) =>
+    post(`/teen-patti/rooms/${gameId}/spectate/leave`, {}),
+  teenPattiAction: (
+    gameId: string,
+    action: 'see' | 'chaal' | 'fold' | 'show' | 'top_up',
+  ) => post(`/teen-patti/rooms/${gameId}/action`, { action }),
+  teenPattiEmote: (gameId: string, emote: string) =>
+    post(`/teen-patti/rooms/${gameId}/emote`, { emote }),
+  teenPattiDialogue: (gameId: string, message: unknown) =>
+    post(`/teen-patti/rooms/${gameId}/dialogue`, message),
 };
