@@ -2,7 +2,7 @@
 
 ### *Pick a game. Bring your people.*
 
-**PlayAdda** is a multiplayer game platform. Its first titles are Bluff Royale and Teen Patti, with private rooms, profiles, match history, friends, and room invitations.
+**PlayAdda** is a multiplayer game platform featuring Bluff Royale, Teen Patti, and Draw & Guess, with private rooms, profiles, match history, friends, and room invitations.
 
 **Bluff Royale** is PlayAdda's Bluff / Cheat card game, inspired by the variant commonly played in India. It brings the traditional game online with timed turns, bluff challenges, finishing positions, match history, and a casino-inspired interface.
 
@@ -309,9 +309,9 @@ The frontend includes:
 
 ---
 
-# 👤 Accounts, Profiles & Teen Patti
+# 👤 Accounts, Profiles & Multiplayer Games
 
-The home-page **Play** button opens a game selector for Bluff Royale and Teen Patti. Signed-in players can edit their display name and status on their profile page. The verified Google email is shown read-only. Profiles summarize games played, Bluff wins, and Teen Patti coin activity; the history page lists finished games across both titles.
+The home-page **Play** button opens a game selector for Bluff Royale, Teen Patti, and Draw & Guess. Signed-in players can edit their display name and status on their profile page. The verified Google email is shown read-only. Profiles summarize games played, wins, and Teen Patti coin activity; the history page lists finished matches across all games.
 
 PlayAdda friend connections use a shareable friend code rather than exposing account email or importing phone contacts. Friend requests must be accepted before either player can send an in-app room invite. Room links include the game and room code, so guests can open the matching game screen and join or spectate after signing in.
 
@@ -327,6 +327,10 @@ Teen Patti uses three cards per player and virtual coins only. The host chooses 
 - Signed-in users can spectate a Teen Patti room with its room code. Spectators do not receive private hands or player actions.
 
 Teen Patti coins have no cash value and cannot be purchased, withdrawn, or exchanged for real money.
+
+## Draw & Guess
+
+Draw & Guess is a free, room-code party game with 2–8 players. Each player gets one 60-second drawing turn, using an original prompt selected from a locally generated bank of more than 2,000 unique adjective-and-object prompts. Only the drawer sees the secret word. Guessers see progressively stronger hints every 20 seconds; correct guesses are scored and marked green in chat, while incorrect guesses appear red. The drawer gets a palette, three brush sizes, and a clear-canvas tool. Players rate the sketch during a seven-second window before the next turn begins automatically. The shared canvas uses native browser drawing APIs, and its vector strokes are bounded to keep room updates lightweight; no paid drawing SDK or external media assets are required. Completed scores and drawing ratings are saved to match history.
 
 ---
 

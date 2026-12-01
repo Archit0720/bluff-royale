@@ -322,6 +322,64 @@ class History:
                 session.add(MatchParticipation(match_id=match.id, user_id=user_id))
         room.history_saved = True
 
+    def save_drawing_match(self, room):
+        if room.history_saved:
+            return
+        standings = sorted(
+            room.players,
+            key=lambda player: (
+                player.score,
+                player.ratings_total / player.ratings_count
+                if player.ratings_count else 0,
+            ),
+            reverse=True,
+        )
+        players_data = [
+            {
+                "id": player.id,
+                "user_id": room.seat_users[player.id],
+                "name": player.name,
+                "score": player.score,
+                "turns_drawn": player.turns_drawn,
+                "average_rating": (
+                    round(player.ratings_total / player.ratings_count, 1)
+                    if player.ratings_count else None
+                ),
+            }
+            for player in room.players
+        ]
+        data = {
+            "rounds_played": len(room.round_results),
+            "players": players_data,
+        }
+        with self.Session.begin() as session:
+            match = Match(
+                room_code=room.id,
+                started_at=datetime.fromtimestamp(
+                    room.started_at or datetime.now(timezone.utc).timestamp(),
+                    tz=timezone.utc,
+                ),
+                finished_at=datetime.now(timezone.utc),
+                players_json=json.dumps(
+                    [
+                        {
+                            "id": player.id,
+                            "name": player.name,
+                            "user_id": room.seat_users[player.id],
+                        }
+                        for player in room.players
+                    ]
+                ),
+                standings_json=json.dumps([player.id for player in standings]),
+                game_type="drawing_guess",
+                game_data_json=json.dumps(data),
+            )
+            session.add(match)
+            session.flush()
+            for user_id in set(room.seat_users.values()):
+                session.add(MatchParticipation(match_id=match.id, user_id=user_id))
+        room.history_saved = True
+
     def by_user(self, user_id, limit=20):
         with self.Session() as session:
             rows = session.scalars(

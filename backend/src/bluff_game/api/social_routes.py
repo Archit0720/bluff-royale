@@ -79,7 +79,7 @@ async def send_game_invite(
             )
             if room.status == "finished":
                 raise ValueError("This Bluff room has already finished.")
-        else:
+        elif body.game_type == "teen_patti":
             service = request.app.state.teen_patti_manager
             room, player = await service.get_for_user(
                 body.room_code,
@@ -89,6 +89,14 @@ async def send_game_invite(
                 raise PermissionError("You must be at the Teen Patti table to invite friends.")
             if room.status == "finished":
                 raise ValueError("This Teen Patti match has already finished.")
+        else:
+            service = request.app.state.drawing_manager
+            room, _ = await service.get_for_user(
+                body.room_code,
+                identity.user_id,
+            )
+            if room.status == "finished":
+                raise ValueError("This Drawing & Guess match has already finished.")
         return {
             "sent": True,
             **request.app.state.auth.send_game_invite(

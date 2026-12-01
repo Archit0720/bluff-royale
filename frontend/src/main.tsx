@@ -6,6 +6,7 @@ import FriendsHub from './FriendsHub';
 import RoyaleTable from './RoyaleTable';
 import RoomInvitePanel from './RoomInvitePanel';
 import TeenPatti from './TeenPatti';
+import DrawingGuess from './DrawingGuess';
 import { useRoyaleAudio } from './royale-audio';
 import './style.css';
 import './entry-flow.css';
@@ -19,6 +20,7 @@ type Screen =
   | 'profile'
   | 'friends'
   | 'teen-patti'
+  | 'drawing-guess'
   | 'play'
   | 'rules'
   | 'options'
@@ -27,8 +29,8 @@ type Screen =
   | 'lobby'
   | 'game';
 type Session = { gameId: string; playerId: string; name: string; spectating?: boolean };
-type GameType = 'bluff' | 'teen_patti';
-type InviteTarget = { gameType: GameType; roomCode: string; screen: 'play' | 'teen-patti' };
+type GameType = 'bluff' | 'teen_patti' | 'drawing_guess';
+type InviteTarget = { gameType: GameType; roomCode: string; screen: 'play' | 'teen-patti' | 'drawing-guess' };
 type Profile = { display_name: string; picture: string | null; status?: string };
 type EmoteName = 'laugh' | 'wow' | 'clap' | 'heart' | 'bluff' | 'cool' | 'fire' | 'crown' | 'eyes' | 'sweat' | 'shrug';
 type DialogueName =
@@ -155,12 +157,19 @@ function App() {
   const [inviteTarget] = useState<InviteTarget | null>(() => {
     const params = new URLSearchParams(window.location.search);
     const roomCode = params.get('room')?.trim().toUpperCase() || '';
-    const gameType = params.get('game') === 'teen_patti' ? 'teen_patti' : 'bluff';
+    const rawGameType = params.get('game');
+    const gameType: GameType = rawGameType === 'teen_patti'
+      ? 'teen_patti'
+      : rawGameType === 'drawing_guess'
+        ? 'drawing_guess'
+        : 'bluff';
     if (!/^[A-Z0-9]{5,12}$/.test(roomCode)) return null;
     return {
       gameType,
       roomCode,
-      screen: gameType === 'teen_patti' ? 'teen-patti' : 'play',
+      screen: gameType === 'teen_patti'
+        ? 'teen-patti'
+        : gameType === 'drawing_guess' ? 'drawing-guess' : 'play',
     };
   });
   const [screen, setScreen] = useState<Screen>('splash');
@@ -631,7 +640,9 @@ function App() {
 
   const playUiSound = useRoyaleAudio(
     sound,
-    (screen === 'game' && game?.status === 'playing') || screen === 'teen-patti',
+    (screen === 'game' && game?.status === 'playing')
+      || screen === 'teen-patti'
+      || screen === 'drawing-guess',
     game?.pile_size ?? 0,
     latestGameEvent?.at
       ? `${latestGameEvent.type}:${latestGameEvent.type === 'challenge' ? latestGameEvent.was_bluff ? 'bluff' : 'truth' : ''}:${latestGameEvent.at}`
@@ -759,7 +770,11 @@ function App() {
         onBack={() => setScreen('menu')}
         onEnterRoom={(gameType, roomCode) => {
           setCode(roomCode);
-          setScreen(gameType === 'teen_patti' ? 'teen-patti' : 'play');
+          setScreen(
+            gameType === 'teen_patti'
+              ? 'teen-patti'
+              : gameType === 'drawing_guess' ? 'drawing-guess' : 'play',
+          );
         }}
       />
     );
@@ -784,6 +799,12 @@ function App() {
               <h3>TEEN PATTI</h3>
               <p>Three-card showdowns. Virtual coins only. No real-money gambling.</p>
               <button className="gold" onClick={() => setScreen('teen-patti')}>PLAY TEEN PATTI</button>
+            </article>
+            <article className="game-card drawing-game-card">
+              <span className="game-card-icon">✎</span>
+              <h3>DRAW &amp; GUESS</h3>
+              <p>Sketch the secret prompt, race to guess, and rate each masterpiece.</p>
+              <button className="gold" onClick={() => setScreen('drawing-guess')}>PLAY DRAW &amp; GUESS</button>
             </article>
           </div>
         </section>
@@ -821,6 +842,8 @@ function App() {
                 <article><b>{profileData.stats.teen_patti_lost}</b><span>COINS LOST</span></article>
                 <article><b>{profileData.stats.teen_patti_net > 0 ? '+' : ''}{profileData.stats.teen_patti_net}</b><span>NET COINS</span></article>
                 <article><b>{profileData.stats.teen_patti_top_up_coins}</b><span>FREE TOP-UP COINS</span></article>
+                <article><b>{profileData.stats.drawing_guess_games || 0}</b><span>DRAW &amp; GUESS GAMES</span></article>
+                <article><b>{profileData.stats.drawing_guess_wins || 0}</b><span>DRAW &amp; GUESS WINS</span></article>
               </div>
               <button className="dark" onClick={() => void openHistory()}>VIEW GAME HISTORY</button>
             </>
@@ -907,7 +930,7 @@ function App() {
           {error && <div className="err" role="alert">{error}</div>}
           {history.length ? history.map((match: any, index: number) => (
             <div className="history" key={index}>
-              <b>{match.game_type === 'teen_patti' ? 'TEEN PATTI' : 'BLUFF'} · ROOM {match.room_code}</b>
+              <b>{match.game_type === 'teen_patti' ? 'TEEN PATTI' : match.game_type === 'drawing_guess' ? 'DRAW & GUESS' : 'BLUFF'} · ROOM {match.room_code}</b>
               <span>{new Date(match.finished_at).toLocaleString()}</span>
               <div>{match.standings.map((id: string, place: number) => (
                 <em key={id}>{ord(place + 1)} · {match.players.find((player: any) => player.id === id)?.name}</em>
@@ -915,6 +938,11 @@ function App() {
               {match.game_type === 'teen_patti' && match.my_game_data && (
                 <small className="history-coins">
                   Your top-ups: {match.my_game_data.top_up_coins} coins · won: {match.my_game_data.payout} · net: {match.my_game_data.net > 0 ? '+' : ''}{match.my_game_data.net}
+                </small>
+              )}
+              {match.game_type === 'drawing_guess' && match.my_game_data && (
+                <small className="history-coins">
+                  Your score: {match.my_game_data.score} points · drawings: {match.my_game_data.turns_drawn} · average rating: {match.my_game_data.average_rating ?? '—'}
                 </small>
               )}
             </div>
@@ -967,6 +995,17 @@ function App() {
   if (screen === 'teen-patti') {
     return (
       <TeenPatti
+        initialName={name || (auth.status === 'signed_in' ? auth.profile.display_name : '')}
+        initialCode={code}
+        playSound={playUiSound}
+        onExit={() => setScreen('games')}
+      />
+    );
+  }
+
+  if (screen === 'drawing-guess') {
+    return (
+      <DrawingGuess
         initialName={name || (auth.status === 'signed_in' ? auth.profile.display_name : '')}
         initialCode={code}
         playSound={playUiSound}

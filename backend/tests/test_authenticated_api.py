@@ -17,13 +17,16 @@ from bluff_game.api.auth_routes import router as auth_router
 from bluff_game.api.manager import Manager
 from bluff_game.api.routes import router as game_router
 from bluff_game.api.teen_patti_manager import TeenPattiManager
+from bluff_game.api.drawing_manager import DrawingManager
 from bluff_game.api.teen_patti_routes import router as teen_patti_router
+from bluff_game.api.drawing_routes import router as drawing_router
 from bluff_game.api.social_routes import router as social_router
 from bluff_game.config import TURN_SECONDS
 from bluff_game.game import BluffGame
 from bluff_game.player import Player
 from bluff_game.storage.room_store import MemoryRoomStore
 from bluff_game.teen_patti import TeenPattiGame, TeenPattiPlayer, hand_strength
+from bluff_game.drawing_words import PROMPTS
 
 ORIGIN = "http://localhost:5173"
 
@@ -36,8 +39,10 @@ def build_client(path, monkeypatch):
     store = MemoryRoomStore()
     app.state.manager = Manager(store, history)
     app.state.teen_patti_manager = TeenPattiManager(store, history)
+    app.state.drawing_manager = DrawingManager(store, history)
     app.include_router(game_router)
     app.include_router(teen_patti_router)
+    app.include_router(drawing_router)
     app.include_router(social_router)
     app.include_router(auth_router)
 
@@ -1047,6 +1052,128 @@ def test_teen_patti_eliminated_player_can_only_spectate(
     assert watched_state["is_spectator"] is True
     assert watched_state["your_hand"] is None
     assert watched_state["available_actions"] == []
+
+
+def test_drawing_guess_rooms_cover_word_privacy_rounds_ratings_and_history(
+    monkeypatch, tmp_path
+):
+    host, history = build_client(tmp_path / "drawing-guess.sqlite", monkeypatch)
+    guest = TestClient(host.app)
+    sign_in(host, "drawing-host", "drawing-host@example.test")
+    sign_in(guest, "drawing-guest", "drawing-guest@example.test")
+
+    assert len(PROMPTS) >= 2000
+    assert len(set(PROMPTS)) == len(PROMPTS)
+    created = host.post(
+        "/drawing-guess/rooms",
+        json={"player_name": "Sketcher"},
+        headers={"Origin": ORIGIN},
+    )
+    assert created.status_code == 200
+    room_id = created.json()["game_id"]
+    joined = guest.post(
+        f"/drawing-guess/rooms/{room_id}/join",
+        json={"player_name": "Guesser"},
+        headers={"Origin": ORIGIN},
+    )
+    assert joined.status_code == 200
+    assert host.post(
+        f"/drawing-guess/rooms/{room_id}/start",
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+
+    room = host.app.state.drawing_manager.store.data[
+        f"drawing-guess:{room_id}"
+    ]
+    drawer_client = host if room.drawer_order[0] == created.json()["player_id"] else guest
+    guesser_client = guest if drawer_client is host else host
+    drawer_state = drawer_client.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()
+    guesser_state = guesser_client.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()
+    assert drawer_state["word"]
+    assert guesser_state["word"] is None
+    assert guesser_state["hint"] is None
+
+    stroke_response = drawer_client.post(
+        f"/drawing-guess/rooms/{room_id}/stroke",
+        json={
+            "points": [{"x": 0.1, "y": 0.2}, {"x": 0.7, "y": 0.8}],
+            "color": "#ef476f",
+            "width": 8,
+        },
+        headers={"Origin": ORIGIN},
+    )
+    assert stroke_response.status_code == 200
+    denied_stroke = guesser_client.post(
+        f"/drawing-guess/rooms/{room_id}/stroke",
+        json={
+            "points": [{"x": 0.1, "y": 0.2}, {"x": 0.7, "y": 0.8}],
+            "color": "#ef476f",
+            "width": 8,
+        },
+        headers={"Origin": ORIGIN},
+    )
+    assert denied_stroke.status_code == 403
+    assert guesser_client.post(
+        f"/drawing-guess/rooms/{room_id}/guess",
+        json={"guess": "not the answer"},
+        headers={"Origin": ORIGIN},
+    ).json()["correct"] is False
+    correct_guess = guesser_client.post(
+        f"/drawing-guess/rooms/{room_id}/guess",
+        json={"guess": drawer_state["word"].upper()},
+        headers={"Origin": ORIGIN},
+    )
+    assert correct_guess.status_code == 200
+    assert correct_guess.json()["correct"] is True
+    rating_state = guesser_client.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()
+    assert rating_state["status"] == "rating"
+    assert rating_state["round_result"]["word"] == drawer_state["word"]
+    assert rating_state["round_result"]["strokes"][0]["color"] == "#ef476f"
+    assert rating_state["players"]
+    assert guesser_client.post(
+        f"/drawing-guess/rooms/{room_id}/rate",
+        json={"rating": 5},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+
+    room.rating_started_at = time.time() - 8
+    next_state = host.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()
+    assert next_state["status"] == "playing"
+    assert next_state["rounds_played"] == 1
+    room.turn_started_at = time.time() - 61
+    second_rating = guest.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()
+    assert second_rating["status"] == "rating"
+    rate_client = host if second_rating["drawer_id"] != created.json()["player_id"] else guest
+    assert rate_client.post(
+        f"/drawing-guess/rooms/{room_id}/rate",
+        json={"rating": 4},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    room.rating_started_at = time.time() - 8
+    final_state = host.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()
+    assert final_state["status"] == "finished"
+    assert len(history.by_user(
+        host.app.state.auth.identity_for_token(
+            host.cookies.get("bluff_session")
+        ).user_id
+    )) == 1
+    assert history.by_user(
+        host.app.state.auth.identity_for_token(
+            host.cookies.get("bluff_session")
+        ).user_id
+    )[0]["game_type"] == "drawing_guess"
 
 
 def test_friends_and_room_invites_are_private_and_actionable(

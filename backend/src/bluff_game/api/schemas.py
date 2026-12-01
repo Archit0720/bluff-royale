@@ -20,6 +20,35 @@ class TeenPattiActionRequest(ActionRequest):
     ]
 class TeenPattiStartRequest(ActionRequest):
     hands: Literal[3, 5, 10] = 5
+
+
+class DrawingGuessRequest(StrictRequest):
+    guess: str = Field(min_length=1, max_length=100)
+
+    @field_validator("guess")
+    @classmethod
+    def normalize_guess(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Enter a guess or a short chat message.")
+        return value
+
+
+class DrawingPoint(StrictRequest):
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+
+
+class DrawingStrokeRequest(StrictRequest):
+    points: list[DrawingPoint] = Field(min_length=2, max_length=180)
+    color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+    width: int = Field(ge=1, le=24)
+
+
+class DrawingRatingRequest(StrictRequest):
+    rating: int = Field(ge=1, le=5)
+
+
 class FriendCodeRequest(ActionRequest):
     friend_code: str = Field(min_length=12, max_length=12)
 
@@ -31,7 +60,7 @@ class FriendCodeRequest(ActionRequest):
 
 class GameInviteRequest(ActionRequest):
     recipient_id: str = Field(min_length=1, max_length=36)
-    game_type: Literal["bluff", "teen_patti"]
+    game_type: Literal["bluff", "teen_patti", "drawing_guess"]
     room_code: str = Field(min_length=5, max_length=12)
 
     @field_validator("room_code")

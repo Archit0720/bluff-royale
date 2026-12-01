@@ -104,7 +104,7 @@ export const api = {
   socialInvites: () => q('/social/invites'),
   sendRoomInvite: (
     recipient_id: string,
-    game_type: 'bluff' | 'teen_patti',
+    game_type: 'bluff' | 'teen_patti' | 'drawing_guess',
     room_code: string,
   ) => post('/social/invites', { recipient_id, game_type, room_code }),
   respondRoomInvite: (inviteId: string, accept: boolean) =>
@@ -136,4 +136,20 @@ export const api = {
     post(`/teen-patti/rooms/${gameId}/emote`, { emote }),
   teenPattiDialogue: (gameId: string, message: unknown) =>
     post(`/teen-patti/rooms/${gameId}/dialogue`, message),
+  drawingCreate: (player_name: string) =>
+    post('/drawing-guess/rooms', { player_name }),
+  drawingJoin: (gameId: string, player_name: string) =>
+    post(`/drawing-guess/rooms/${gameId}/join`, { player_name }),
+  drawingRoom: (gameId: string) => q(`/drawing-guess/rooms/${gameId}`),
+  drawingState: (gameId: string) => q(`/drawing-guess/rooms/${gameId}/state`),
+  drawingStart: (gameId: string) =>
+    post(`/drawing-guess/rooms/${gameId}/start`, {}),
+  drawingStroke: (gameId: string, stroke: unknown) =>
+    post(`/drawing-guess/rooms/${gameId}/stroke`, stroke),
+  drawingClear: (gameId: string) =>
+    post(`/drawing-guess/rooms/${gameId}/clear`, {}),
+  drawingGuess: (gameId: string, guess: string) =>
+    post(`/drawing-guess/rooms/${gameId}/guess`, { guess }),
+  drawingRate: (gameId: string, rating: number) =>
+    post(`/drawing-guess/rooms/${gameId}/rate`, { rating }),
 };
