@@ -589,10 +589,11 @@ PlayAdda is designed to run entirely on free-tier-friendly infrastructure.
                      │
                   FastAPI
                      │
-                     │
-                     ▼
-               Neon Postgres
-           Active Rooms + History
+            ┌────────┴────────┐
+            ▼                 ▼
+      Instance Memory    Neon Postgres
+            │                 │
+       Active Rooms       Match History
 ```
 
 ### Production Services
@@ -601,7 +602,7 @@ PlayAdda is designed to run entirely on free-tier-friendly infrastructure.
 |---|---|
 | Frontend | Vercel |
 | Backend | Render |
-| Live Game State | Neon PostgreSQL |
+| Live Game State | Render instance memory |
 | Match History | Neon PostgreSQL |
 | Source | GitHub |
 
@@ -665,11 +666,11 @@ Configure SMTP values only in Render's environment. Gmail delivery requires an A
 
 # 💾 Live Room State vs Match History
 
-PlayAdda persists active room state and completed match history in the configured SQL database.
+PlayAdda keeps active room state in the backend process and completed match history in the configured SQL database.
 
 ## Live room state
 
-Database storage retains active multiplayer state across backend restarts:
+In-memory storage keeps temporary multiplayer state in the running backend process:
 
 ```text
 Room
@@ -685,7 +686,7 @@ Pause state
 Finishing order
 ```
 
-Active rooms expire after the configured `ROOM_TTL_SECONDS` (24 hours by default). The backend no longer connects to Redis, so Upstash request quotas do not apply. Use one backend instance for live games because action locks are local to the process.
+Active rooms are lost when the backend process restarts. The backend no longer connects to Redis, so Upstash request quotas do not apply. Use one backend instance for live games.
 
 ## PostgreSQL
 
@@ -700,7 +701,7 @@ Finish time
 Room identifier
 ```
 
-The configured SQL database stores both live room state and completed matches.
+Memory stores what is happening now; PostgreSQL stores completed match history.
 
 ---
 
