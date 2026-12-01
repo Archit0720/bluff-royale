@@ -130,7 +130,7 @@ export const api = {
     post(`/teen-patti/rooms/${gameId}/spectate/leave`, {}),
   teenPattiAction: (
     gameId: string,
-    action: 'see' | 'chaal' | 'fold' | 'show' | 'top_up',
+    action: 'see' | 'chaal' | 'double' | 'fold' | 'show' | 'accept_show' | 'decline_show' | 'top_up',
   ) => post(`/teen-patti/rooms/${gameId}/action`, { action }),
   teenPattiEmote: (gameId: string, emote: string) =>
     post(`/teen-patti/rooms/${gameId}/emote`, { emote }),

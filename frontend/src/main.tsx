@@ -848,12 +848,12 @@ function App() {
           </div>
           <h3 className="rules-game-heading">TEEN PATTI · VIRTUAL COINS ONLY</h3>
           <div className="rules">
-            <article><b>01</b><h3>START A MATCH</h3><p>The host selects 3, 5, or 10 hands. Each player starts with 20 virtual coins and pays a 2-coin ante at the start of every hand. Balances carry between hands.</p></article>
-            <article><b>02</b><h3>BLIND OR SEEN</h3><p>Choose SEE to privately reveal your three cards, or stay blind. Only you can see your cards; spectators and other players never get your private hand.</p></article>
-            <article><b>03</b><h3>CHAAL</h3><p>On your turn, CHAAL adds the current stake to the pot if you are blind, or twice the current stake if you are seen. The stake rises by one coin after each chaal.</p></article>
-            <article><b>04</b><h3>SHOW OR FOLD</h3><p>Fold to leave the current hand. When only two players remain, a player can call SHOW; both pay twice the current stake and the stronger hand wins the pot.</p></article>
-            <article><b>05</b><h3>HAND RANKS</h3><p>Strongest to weakest: Trail (three of a kind), Pure Sequence (suited run), Sequence (run), Color (same suit), Pair, then High Card. Ties go to the first player in table order.</p></article>
-            <article><b>06</b><h3>MATCH COINS</h3><p>Each player can claim three free 20-coin top-ups for the whole match. They do not reset between hands. If you cannot pay the next ante, you are out of the match but can keep spectating. Coins have no cash value.</p></article>
+            <article><b>01</b><h3>START A MATCH</h3><p>The host selects 3, 5, or 10 hands. Each player starts with 20 virtual coins, pays a 1-coin boot per hand, and keeps the remaining balance between hands. A random player starts each hand; turns move clockwise.</p></article>
+            <article><b>02</b><h3>BLIND OR SEEN</h3><p>Choose SEE to privately reveal your three cards, or stay blind. Blind chaal costs half the current stake and is limited to two blind plays per player per hand. After that, see your cards or fold.</p></article>
+            <article><b>03</b><h3>CHAAL &amp; DOUBLE</h3><p>The opening stake is 2 coins. Match it with CHAAL or choose DOUBLE to raise the stake for later turns. Seen players pay the full stake; blind players pay half.</p></article>
+            <article><b>04</b><h3>REQUEST A SHOW</h3><p>With 3 or more players, request a private show against the next active player clockwise. Both pay their call amount; the weaker hand folds and only those two players see the cards and result. Each player may decline twice per hand. At heads-up, a show is forced and revealed to everyone.</p></article>
+            <article><b>05</b><h3>HAND RANKS</h3><p>Strongest to weakest: Trail (three of a kind), Pure Sequence (suited run), Sequence (run), Color (same suit), Pair, then High Card. Results explain the comparison; exact ties go by table seat order.</p></article>
+            <article><b>06</b><h3>MATCH COINS</h3><p>Each player can claim three free 20-coin top-ups for the whole match. They do not reset between hands. The recharge status dropdown shows each player’s top-ups and pot contribution. Coins have no cash value.</p></article>
           </div>
         </section>
       </main>

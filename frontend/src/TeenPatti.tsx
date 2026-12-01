@@ -28,6 +28,33 @@ const seatLayouts: Record<number, [number, number][]> = {
   8: [[32, 10], [68, 10], [12, 32], [88, 32], [12, 65], [88, 65], [30, 88], [70, 88]],
 };
 
+function ShowdownReveal({ result, onClose }: { result: any; onClose: () => void }) {
+  if (!result) return null;
+  const cards = (items: string[]) => items.map((card) => {
+    const suit = card.slice(-1);
+    return `${card.slice(0, -1)}${suits[suit]}`;
+  }).join(' · ');
+
+  return (
+    <div className="tp-show-overlay" role="dialog" aria-modal="true" aria-labelledby="tp-show-title">
+      <section className="tp-show-card">
+        <button className="tp-show-close" aria-label="Close showdown result" onClick={onClose}>×</button>
+        <span className="eyebrow">{result.kind === 'final' ? 'FINAL SHOWDOWN' : result.kind === 'side' ? 'SIDE SHOW' : 'SHOW REQUEST'}</span>
+        <h2 id="tp-show-title">{result.kind === 'declined' ? 'SHOW DECLINED' : `${result.players?.find((player: any) => player.id === result.winner_id)?.name || 'PLAYER'} WINS`}</h2>
+        {result.players?.map((player: any) => (
+          <article className={`tp-show-player${player.id === result.winner_id ? ' tp-show-winner' : ''}`} key={player.id}>
+            <b>{player.name}</b>
+            <span className="tp-show-cards">{cards(player.cards)}</span>
+            <small>{player.hand}</small>
+          </article>
+        ))}
+        <p>{result.reason}</p>
+        <button className="gold" onClick={onClose}>BACK TO TABLE</button>
+      </section>
+    </div>
+  );
+}
+
 export default function TeenPatti({ initialName, initialCode = '', onExit }: Props) {
   const [name, setName] = useState(initialName);
   const [code, setCode] = useState(initialCode.toUpperCase());
@@ -41,6 +68,8 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
   const [customText, setCustomText] = useState('');
   const [popup, setPopup] = useState<{ key: string; name: string; text: string } | null>(null);
   const lastEmoteKey = useRef('');
+  const lastShowKey = useRef('');
+  const [showReveal, setShowReveal] = useState<any>(null);
 
   async function refresh() {
     if (!session) return;
@@ -80,6 +109,15 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
     return () => window.clearTimeout(timer);
   }, [room?.recent_emotes]);
 
+  useEffect(() => {
+    const result = game?.show_result;
+    if (!result || lastShowKey.current === result.id) return;
+    lastShowKey.current = result.id;
+    setShowReveal(result);
+    const timer = window.setTimeout(() => setShowReveal(null), 12000);
+    return () => window.clearTimeout(timer);
+  }, [game?.show_result?.id]);
+
   async function run(action: () => Promise<any>, refreshAfter = true) {
     setBusy(true);
     setError('');
@@ -110,7 +148,7 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
     setSession({ gameId: joined.game_id, playerId: '', spectating: true });
   }
 
-  async function act(action: 'see' | 'chaal' | 'fold' | 'show' | 'top_up') {
+  async function act(action: 'see' | 'chaal' | 'double' | 'fold' | 'show' | 'accept_show' | 'decline_show' | 'top_up') {
     await run(() => api.teenPattiAction(session!.gameId, action));
   }
 
@@ -201,7 +239,7 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
           ) : !room.is_spectator
             ? <p className="waiting-host">WAITING FOR THE HOST TO START</p>
             : null}
-          <small>Three cards · 20 starting coins · three total free top-ups per match · no real-money play</small>
+          <small>Three cards · 20 starting coins · 1-coin boot per hand · three free top-ups per match · no real-money play</small>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>
@@ -226,6 +264,7 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
     return (
       <main className="page casino tp-page">
         <section className="tp-results">
+          <ShowdownReveal result={showReveal} onClose={() => setShowReveal(null)} />
           <span className="eyebrow">{matchFinished ? 'MATCH COMPLETE' : `HAND ${room.hands_played} OF ${room.hands_limit} COMPLETE · POT ${game.pot} COINS`}</span>
           <h2>{matchFinished
             ? `${results[0]?.name || 'NO'} WINS`
@@ -261,7 +300,7 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
             </>
           ) : (
             <>
-              {room.is_eliminated && <p>You cannot afford the next ante. You are out of this match but can keep spectating.</p>}
+              {room.is_eliminated && <p>You cannot afford the next boot. You are out of this match but can keep spectating.</p>}
               {room.is_host
                 ? <button className="gold" disabled={busy} onClick={() => void run(() => api.teenPattiNextHand(session.gameId))}>DEAL HAND {room.hands_played + 1}</button>
                 : <p>Waiting for the host to deal the next hand…</p>}
@@ -277,6 +316,9 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
   const isTurn = game?.current_player_id === session.playerId;
   const ownPlayer = game?.players.find((player: any) => player.id === session.playerId);
   const isSpectating = room.is_spectator || room.is_eliminated || session.spectating;
+  const incomingShow = game.pending_show?.role === 'target';
+  const waitingShow = game.pending_show?.role === 'requester';
+  const canAct = isTurn && !isSpectating && !game.pending_show;
   const handPlayers = new Map<string, any>((game?.players || []).map((player: any) => [player.id, player]));
   const tablePlayers = room.players.map((player: any) => ({
     ...player,
@@ -293,10 +335,11 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
         <b>♛ TEEN PATTI</b>
         <span>ROOM <strong>{session.gameId}</strong></span>
       </header>
+      <ShowdownReveal result={showReveal} onClose={() => setShowReveal(null)} />
       <section className="tp-table-wrap">
         <div className="tp-table">
           <div className="tp-table-mark"><small>HAND {room.hands_played + 1} OF {room.hands_limit} · THE POT</small><b>{game?.pot ?? 0}</b><span>COINS</span></div>
-          <div className="tp-stake">CURRENT CHaal · {game?.current_stake} COINS</div>
+          <div className="tp-stake">CURRENT CHAAL · {game.current_stake} SEEN / {Math.ceil(game.current_stake / 2)} BLIND</div>
           <div className="tp-seats">
             {tablePlayers.map((player: any, index: number) => {
               const [left, top] = (seatLayouts[tablePlayers.length] || seatLayouts[8])[index];
@@ -309,7 +352,7 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
                   ? <img className="tp-avatar" src={player.picture} alt="" referrerPolicy="no-referrer" />
                   : <span>{player.name.slice(0, 1).toUpperCase()}</span>}
                 <b>{player.id === session.playerId ? 'YOU' : player.name}</b>
-                <small>{player.eliminated ? 'SPECTATING' : player.folded ? 'FOLDED' : `${player.coins} COINS${player.seen ? ' · SEEN' : ' · BLIND'}`}</small>
+                <small>{player.eliminated ? 'SPECTATING' : player.folded ? 'FOLDED' : `${player.coins} COINS · POT ${player.contributed || 0}${player.seen ? ' · SEEN' : ' · BLIND'}`}</small>
               </article>
             })}
           </div>
@@ -330,22 +373,48 @@ export default function TeenPatti({ initialName, initialCode = '', onExit }: Pro
       </section>
       <section className="tp-control-panel">
         {!isSpectating && <RoomInvitePanel gameType="teen_patti" roomCode={session.gameId} />}
-        <div className="tp-turn-label">{isSpectating
+        <div className="tp-turn-label">{incomingShow
+          ? `${game.pending_show.opponent_name} REQUESTS A SHOW · ${game.pending_show.declines_left} DECLINES LEFT`
+          : waitingShow
+            ? `WAITING FOR ${game.pending_show.opponent_name} TO ANSWER`
+            : isSpectating
           ? room.is_eliminated ? 'OUT OF COINS · SPECTATING' : 'SPECTATING TABLE'
           : isTurn ? 'YOUR TURN' : `${game?.players.find((player: any) => player.id === game?.current_player_id)?.name || 'A player'} IS PLAYING`}</div>
         <div className="tp-coin-summary">
           {!isSpectating && <span>YOUR BALANCE <b>{ownPlayer?.coins ?? 0}</b></span>}
           {!isSpectating && <span>TOP-UPS LEFT <b>{ownPlayer?.top_ups_left ?? 0} × 20</b></span>}
+          {!isSpectating && <span>BLIND PLAYS LEFT <b>{Math.max(0, 2 - (ownPlayer?.blind_plays || 0))}</b></span>}
           <span>HAND {room.hands_played + 1} / {room.hands_limit}</span>
         </div>
-        {isTurn && !isSpectating && (
+        {incomingShow && (
+          <div className="tp-show-response">
+            {game.available_actions.includes('top_up') && <button className="tp-action-topup" disabled={busy} onClick={() => void act('top_up')}>+20 FREE COINS</button>}
+            <button className="gold" disabled={busy} onClick={() => void act('accept_show')}>ACCEPT SHOW</button>
+            {game.available_actions.includes('decline_show') && <button className="dark" disabled={busy} onClick={() => void act('decline_show')}>DECLINE SHOW</button>}
+          </div>
+        )}
+        {canAct && (
           <div className="tp-actions">
             {game.available_actions.includes('see') && <button className="tp-action-see" disabled={busy} onClick={() => void act('see')}>SEE CARDS</button>}
-            {game.available_actions.includes('chaal') && <button className="gold" disabled={busy} onClick={() => void act('chaal')}>CHAAL · {game.current_stake * (ownPlayer?.seen ? 2 : 1)} COINS</button>}
-            {game.available_actions.includes('show') && <button className="tp-action-show" disabled={busy} onClick={() => void act('show')}>SHOW · {game.current_stake * 2} EACH</button>}
+            {game.available_actions.includes('chaal') && <button className="gold" disabled={busy} onClick={() => void act('chaal')}>CHAAL · {game.call_amount} COINS</button>}
+            {game.available_actions.includes('double') && <button className="tp-action-double" disabled={busy} onClick={() => void act('double')}>DOUBLE TO {game.current_stake * 2} · {game.double_amount} COINS</button>}
+            {game.available_actions.includes('show') && <button className="tp-action-show" disabled={busy} onClick={() => void act('show')}>{game.players.filter((player: any) => !player.folded && !player.eliminated).length === 2 ? 'FORCED SHOWDOWN' : `REQUEST SHOW · ${game.next_show_target_name}`}</button>}
             {game.available_actions.includes('top_up') && ownPlayer?.top_ups_left > 0 && <button className="tp-action-topup" disabled={busy} onClick={() => void act('top_up')}>+20 FREE COINS</button>}
             {game.available_actions.includes('fold') && <button className="tp-action-fold" disabled={busy} onClick={() => void act('fold')}>FOLD</button>}
           </div>
+        )}
+        {!isSpectating && (
+          <details className="tp-recharge-status">
+            <summary>RECHARGE &amp; POT STATUS</summary>
+            <div>
+              {game.players.map((player: any) => (
+                <article key={player.id}>
+                  <b>{player.id === session.playerId ? 'YOU' : player.name}</b>
+                  <span>{player.top_ups} / 3 top-ups · {player.contributed} coins in pot</span>
+                </article>
+              ))}
+            </div>
+          </details>
         )}
         {error && <div className="err" role="alert">{error}</div>}
         {!isSpectating && <div className="tp-emotes" aria-label="Send a table reaction">

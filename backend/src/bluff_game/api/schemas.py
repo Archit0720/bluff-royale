@@ -8,7 +8,16 @@ class NameRequest(StrictRequest):player_name:str=Field(min_length=1,max_length=3
 class CreateRoomRequest(NameRequest):deck_count:int=Field(default=1,ge=1,le=3)
 class ActionRequest(StrictRequest):pass
 class TeenPattiActionRequest(ActionRequest):
-    action: Literal["see", "chaal", "fold", "show", "top_up"]
+    action: Literal[
+        "see",
+        "chaal",
+        "double",
+        "fold",
+        "show",
+        "accept_show",
+        "decline_show",
+        "top_up",
+    ]
 class TeenPattiStartRequest(ActionRequest):
     hands: Literal[3, 5, 10] = 5
 class FriendCodeRequest(ActionRequest):

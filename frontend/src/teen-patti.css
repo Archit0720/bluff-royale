@@ -645,6 +645,172 @@
   color: #ffdf8c;
 }
 
+.tp-action-double {
+  border: 1px solid #b98f42;
+  background: #3c2d18;
+  color: #ffe3a0;
+}
+
+.tp-show-response {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px auto;
+}
+
+.tp-show-response button {
+  min-height: 44px;
+  padding: 9px 14px;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.tp-recharge-status {
+  width: min(460px, 100%);
+  margin: 12px auto 0;
+  border: 1px solid #354b3c;
+  border-radius: 7px;
+  background: #0b1711;
+  color: #b7c1ba;
+  text-align: left;
+}
+
+.tp-recharge-status summary {
+  padding: 10px 12px;
+  color: #e8c66d;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .1em;
+}
+
+.tp-recharge-status > div {
+  display: grid;
+  gap: 5px;
+  padding: 0 10px 10px;
+}
+
+.tp-recharge-status article {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 8px;
+  background: #111f17;
+  font-size: 10px;
+}
+
+.tp-recharge-status article b {
+  color: #f0d47a;
+}
+
+.tp-recharge-status article span {
+  text-align: right;
+}
+
+.tp-show-overlay {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: #000c;
+  animation: tp-show-backdrop .25s ease-out both;
+}
+
+.tp-show-card {
+  position: relative;
+  width: min(500px, 100%);
+  padding: clamp(20px, 5vw, 34px);
+  border: 1px solid #e4c15f;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 0, #315c38, #07120c 72%);
+  box-shadow: 0 24px 80px #000d, 0 0 30px #e1b64b33;
+  text-align: center;
+  animation: tp-show-card-in .45s cubic-bezier(.2,.8,.2,1) both;
+}
+
+.tp-show-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #59634a;
+  border-radius: 50%;
+  background: #08130d;
+  color: #f3ead4;
+  font-size: 24px;
+}
+
+.tp-show-card h2 {
+  margin: 8px 0 18px;
+  color: #ffdc7d;
+  font: 900 clamp(24px, 7vw, 36px) Georgia, serif;
+}
+
+.tp-show-player {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0;
+  padding: 11px;
+  border: 1px solid #3d5341;
+  border-radius: 8px;
+  background: #07120ce8;
+  animation: tp-show-hand-in .55s ease-out both;
+}
+
+.tp-show-player:nth-of-type(2) {
+  animation-delay: .12s;
+}
+
+.tp-show-player b {
+  color: #f3ecd9;
+}
+
+.tp-show-cards {
+  color: #ffdf8c;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: .08em;
+}
+
+.tp-show-player small {
+  color: #aab9ad;
+}
+
+.tp-show-winner {
+  border-color: #e8c66d;
+  box-shadow: inset 0 0 22px #d4ae551c;
+}
+
+.tp-show-card > p {
+  margin: 14px 0;
+  color: #e1d4ae;
+  line-height: 1.5;
+}
+
+.tp-show-card > button.gold {
+  min-height: 42px;
+  padding: 8px 18px;
+}
+
+@keyframes tp-show-backdrop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tp-show-card-in {
+  from { opacity: 0; transform: translateY(24px) scale(.93); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes tp-show-hand-in {
+  from { opacity: 0; transform: translateY(12px) rotateX(18deg); }
+  to { opacity: 1; transform: translateY(0) rotateX(0); }
+}
+
 .tp-action-topup {
   border: 1px solid #588c60;
   background: #1b4227;

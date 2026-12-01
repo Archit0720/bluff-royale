@@ -605,6 +605,7 @@ def test_eight_player_deal_and_25_second_turn_default():
 
 def test_teen_patti_hand_ranking_uses_standard_categories():
     from bluff_game.card import Card, Rank, Suit
+    from bluff_game.teen_patti import describe_hand
 
     trail = (
         Card(Rank.QUEEN, Suit.CLUBS),
@@ -636,12 +637,111 @@ def test_teen_patti_hand_ranking_uses_standard_categories():
         Card(Rank.NINE, Suit.HEARTS),
         Card(Rank.FOUR, Suit.SPADES),
     )
+    ace_low_sequence = (
+        Card(Rank.ACE, Suit.CLUBS),
+        Card(Rank.THREE, Suit.HEARTS),
+        Card(Rank.TWO, Suit.SPADES),
+    )
 
     assert hand_strength(trail) > hand_strength(pure_sequence)
     assert hand_strength(pure_sequence) > hand_strength(sequence)
     assert hand_strength(sequence) > hand_strength(color)
     assert hand_strength(color) > hand_strength(pair)
     assert hand_strength(pair) > hand_strength(high_card)
+    assert describe_hand(ace_low_sequence) == "Sequence: Three-high sequence"
+
+
+def test_teen_patti_boot_random_starter_and_clockwise_blind_call():
+    import random
+
+    players = [
+        TeenPattiPlayer("first", "First"),
+        TeenPattiPlayer("second", "Second"),
+        TeenPattiPlayer("third", "Third"),
+    ]
+    seed = 37
+    expected_rng = random.Random(seed)
+    expected_rng.shuffle([None] * 52)
+    expected_starter_index = expected_rng.randrange(len(players))
+    game = TeenPattiGame(players)
+    game.start(seed=seed)
+
+    assert [player.coins for player in players] == [19, 19, 19]
+    assert game.pot == 3
+    assert game.current_stake == 2
+    assert game.current_player_index == expected_starter_index
+    starter_index = game.current_player_index
+    starter = game.current_player
+
+    game.act(starter.id, "chaal")
+
+    assert starter.blind_plays == 1
+    assert starter.contributed == 2
+    assert game.pot == 4
+    assert game.current_player_index == (starter_index + 1) % len(players)
+
+
+def test_teen_patti_blind_limit_and_explicit_double():
+    players = [
+        TeenPattiPlayer("first", "First"),
+        TeenPattiPlayer("second", "Second"),
+    ]
+    game = TeenPattiGame(players)
+    game.start(seed=9)
+    game.current_player_index = 0
+
+    game.act("first", "chaal")
+    game.act("second", "chaal")
+    game.act("first", "chaal")
+    game.act("second", "chaal")
+    with pytest.raises(ValueError, match="See your cards"):
+        game.act("first", "chaal")
+
+    game.act("first", "see")
+    game.act("first", "double")
+
+    assert players[0].blind_plays == 2
+    assert players[0].seen is True
+    assert game.current_stake == 4
+    assert players[0].contributed == 7
+
+
+def test_teen_patti_show_declines_are_limited_and_side_show_is_private():
+    players = [
+        TeenPattiPlayer("first", "First"),
+        TeenPattiPlayer("second", "Second"),
+        TeenPattiPlayer("third", "Third"),
+    ]
+    game = TeenPattiGame(players)
+    game.start(seed=17)
+    game.current_player_index = 0
+
+    for requester, target in (
+        ("first", "second"),
+        ("second", "third"),
+        ("third", "first"),
+        ("first", "second"),
+        ("second", "third"),
+        ("third", "first"),
+    ):
+        game.act(requester, "show")
+        target_state = game.public_state(target)
+        assert target_state["pending_show"]["role"] == "target"
+        assert "decline_show" in target_state["available_actions"]
+        game.act(target, "decline_show")
+
+    assert [player.show_declines for player in players] == [2, 2, 2]
+    assert game.current_player.id == "first"
+
+    game.act("first", "show")
+    assert "decline_show" not in game.public_state("second")["available_actions"]
+    game.act("second", "accept_show")
+
+    assert game.last_show["kind"] == "side"
+    assert game.public_state("first")["show_result"]["players"]
+    assert game.public_state("second")["show_result"]["players"]
+    assert game.public_state("third")["show_result"] is None
+    assert sum(player.folded for player in players) == 1
 
 
 def test_teen_patti_showdown_awards_pot_and_reveals_hands():
@@ -664,15 +764,17 @@ def test_teen_patti_showdown_awards_pot_and_reveals_hands():
         Card(Rank.QUEEN, Suit.CLUBS),
     )
 
-    game.act("first", "show")
+    game.act(game.current_player.id, "show")
 
     assert game.status == "finished"
     assert game.winner_id == "first"
-    assert game.pot == 8
-    assert players[0].coins == 24
-    assert players[0].payout == 8
+    assert game.pot == 4
+    assert players[0].coins == 22
+    assert players[0].payout == 4
     assert game.public_state("second")["your_hand"] == ["AC", "KC", "QC"]
     assert game.public_state("second")["players"][0]["cards"] == ["QC", "QH", "QS"]
+    assert game.public_state("first")["show_result"]["reason"]
+    assert game.public_state("second")["show_result"]["kind"] == "final"
 
 
 def test_teen_patti_show_fee_rejection_does_not_partially_debit_players():
@@ -682,12 +784,14 @@ def test_teen_patti_show_fee_rejection_does_not_partially_debit_players():
     ]
     game = TeenPattiGame(players)
     game.start(seed=12)
-    players[1].coins = 0
+    actor = game.current_player
+    target = game._next_active_after(game.current_player_index)
+    target.coins = 0
     before_pot = game.pot
     before_coins = [player.coins for player in players]
 
-    with pytest.raises(ValueError, match="Both remaining players"):
-        game.act("first", "show")
+    with pytest.raises(ValueError, match="Both players need enough coins"):
+        game.act(actor.id, "show")
 
     assert game.status == "playing"
     assert game.pot == before_pot
@@ -759,6 +863,9 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
         json={"hands": 3},
         headers={"Origin": ORIGIN},
     ).status_code == 200
+    room_key = f"teen-patti:{game_id}"
+    game = host.app.state.teen_patti_manager.store.data[room_key].game
+    game.current_player_index = 0
     assert stranger.post(
         f"/teen-patti/rooms/{game_id}/spectate",
         headers={"Origin": ORIGIN},
@@ -793,7 +900,7 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
         player for player in host_state["players"]
         if player["id"] == created.json()["player_id"]
     )
-    assert host_player["coins"] == 78
+    assert host_player["coins"] == 79
     assert host_player["top_ups"] == 3
     assert guest.get(f"/teen-patti/rooms/{game_id}/state").json()["your_hand"] is None
 
@@ -810,6 +917,8 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
             f"/teen-patti/rooms/{game_id}/next-hand",
             headers={"Origin": ORIGIN},
         ).status_code == 200
+        game = host.app.state.teen_patti_manager.store.data[room_key].game
+        game.current_player_index = 0
         next_hand_state = host.get(
             f"/teen-patti/rooms/{game_id}/state"
         ).json()
@@ -857,7 +966,7 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
     assert next(
         player for player in rematch_state["players"]
         if player["id"] == created.json()["player_id"]
-    )["coins"] == 18
+    )["coins"] == 19
 
 
 def test_teen_patti_eliminated_player_can_only_spectate(
@@ -889,7 +998,10 @@ def test_teen_patti_eliminated_player_can_only_spectate(
         json={"hands": 3},
         headers={"Origin": ORIGIN},
     ).status_code == 200
-    host.app.state.teen_patti_manager.store.data[room_key].players[0].coins = 1
+    game = host.app.state.teen_patti_manager.store.data[room_key].game
+    game.current_player_index = 0
+
+    host.app.state.teen_patti_manager.store.data[room_key].players[0].coins = 0
 
     for client in (host, guest):
         assert client.post(
