@@ -207,20 +207,29 @@ class SeepGame:
         value = card_value(card)
         if required_value is not None and value != required_value:
             raise ValueError("Play a card matching your opening bid.")
+        if len(selected_houses) > 1:
+            raise ValueError("Capture at most one house with a card.")
+        matching_house = next((house for house in self.houses if house["value"] == value), None)
+        if matching_house is not None and matching_house not in selected_houses:
+            raise ValueError("You must capture the matching house when you play its value.")
+        if selected_houses and selected_houses[0]["value"] != value:
+            raise ValueError("Play a card matching the house value.")
+        loose_values = [card_value(item) for item in selected_cards]
+        if selected_cards and not self._partitionable(loose_values, value):
+            raise ValueError("Selected loose cards must form one or more non-overlapping groups of your card value.")
+        if not selected_cards and not selected_houses:
+            raise ValueError("Select a matching house or a group of loose cards to capture.")
+        remaining_values = [
+            card_value(item) for item in self.floor if item not in selected_cards
+        ]
+        if self._sum_possible(remaining_values, value):
+            raise ValueError("Capture every available loose-card group matching your card.")
+        captured = list(selected_cards)
+        for item in selected_cards:
+            self.floor.remove(item)
         if selected_houses:
-            if len(selected_houses) != 1 or selected_cards:
-                raise ValueError("Capture one matching house at a time.")
-            house = selected_houses[0]
-            if house["value"] != value:
-                raise ValueError("Play a card matching the house value.")
-            captured = list(house["cards"])
-            self.houses.remove(house)
-        else:
-            if sum(card_value(item) for item in selected_cards) != value:
-                raise ValueError("Selected floor cards must add up to the card you play.")
-            captured = list(selected_cards)
-            for item in selected_cards:
-                self.floor.remove(item)
+            captured.extend(selected_houses[0]["cards"])
+            self.houses.remove(selected_houses[0])
         player.cards.remove(card)
         captured.append(card)
         team = self._team(self.players.index(player))
@@ -312,6 +321,33 @@ class SeepGame:
         for value in values:
             possible |= {subtotal + value for subtotal in tuple(possible) if subtotal + value <= target}
         return target in possible
+
+    @staticmethod
+    def _partitionable(values, target):
+        if not values or target <= 0 or sum(values) % target:
+            return False
+        values = sorted(values, reverse=True)
+        if values[0] > target:
+            return False
+        bins = [0] * (sum(values) // target)
+
+        def place(index):
+            if index == len(values):
+                return all(value == target for value in bins)
+            seen = set()
+            for bin_index, total in enumerate(bins):
+                if total in seen or total + values[index] > target:
+                    continue
+                seen.add(total)
+                bins[bin_index] += values[index]
+                if place(index + 1):
+                    return True
+                bins[bin_index] -= values[index]
+                if total == 0:
+                    break
+            return False
+
+        return place(0)
 
     def _can_build_house(self, player, house_value):
         for card in player.cards:

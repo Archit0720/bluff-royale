@@ -174,3 +174,26 @@ def test_breaking_house_changes_value_and_rejects_protected_houses():
         blocked.current_player_index = 0
         with pytest.raises(ValueError):
             blocked.act("p0", "break", "2C", [protected["id"]], 13)
+
+
+def test_capture_takes_all_compatible_groups_and_sweeps_the_floor():
+    game = make_game("1v1")
+    game.status = "playing"
+    game.players[0].cards = ["5C", "2H"]
+    game.players[1].cards = ["3H"]
+    game.floor = ["2C", "3D", "AH", "4S"]
+    game.houses = []
+    game.team_captures = {0: [], 1: []}
+    game.current_player_index = 0
+    game.hand_number = 2
+    game.plays_this_deal = 1
+    floor_ids = list(game.floor)
+
+    with pytest.raises(ValueError, match="every available"):
+        game.act("p0", "capture", "5C", ["2C", "3D"])
+
+    game.act("p0", "capture", "5C", floor_ids)
+
+    assert game.floor == []
+    assert set(game.team_captures[0]) == {"5C", *floor_ids}
+    assert game.sweeps[-1]["bonus"] == 50
