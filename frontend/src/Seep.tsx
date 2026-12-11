@@ -229,9 +229,14 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
   const [offline, setOffline] = useState(false);
   const [muted, setMuted] = useState(loadMuted);
   const [armed, setArmed] = useState<SeepMove | null>(null);
-  const [fly, setFly] = useState<{ seq: number; card: string | null; floor: string[]; team: number } | null>(null);
+  const [ghosts, setGhosts] = useState<{ item: FloorItem; index: number; dir: 'up' | 'down' | 'merge' }[]>([]);
+  const prevFloorItems = useRef<FloorItem[]>([]);
   const [tick, setTick] = useState(0);
   const fetchedAt = useRef(Date.now());
+  const refreshing = useRef(false);
+  const failures = useRef(0);
+  const roomRef = useRef<any>(null);
+  const roomFetchedAt = useRef(0);
   const lastMoveSeq = useRef<number | null>(null);
   const previousFloor = useRef<Set<string>>(new Set());
   const coarsePointer = useMemo(
@@ -263,15 +268,26 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
   const initializedSeepEvents = useRef(false);
   const lastScoredDeal = useRef('');
 
-  const refresh = useCallback(async () => {
-    if (!session) return;
-    const nextRoom = await api.seepRoom(session.gameId);
-    const nextGame = nextRoom.status === 'waiting' ? null : await api.seepState(session.gameId);
-    fetchedAt.current = Date.now();
-    setRoom(nextRoom);
-    setGame(nextGame);
-    setOffline(false);
-    setError('');
+  const refresh = useCallback(async (force = false) => {
+    if (!session || (refreshing.current && !force)) return;
+    refreshing.current = true;
+    try {
+      let nextRoom = roomRef.current;
+      if (!nextRoom || nextRoom.status === 'waiting' || force || Date.now() - roomFetchedAt.current > 5000) {
+        nextRoom = await api.seepRoom(session.gameId);
+        roomFetchedAt.current = Date.now();
+        roomRef.current = nextRoom;
+      }
+      const nextGame = nextRoom.status === 'waiting' ? null : await api.seepState(session.gameId);
+      fetchedAt.current = Date.now();
+      failures.current = 0;
+      setRoom(nextRoom);
+      setGame(nextGame);
+      setOffline(false);
+      setError('');
+    } finally {
+      refreshing.current = false;
+    }
   }, [session]);
 
   useEffect(() => {
@@ -285,7 +301,8 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
         setError(cause.message);
         return;
       }
-      setOffline(true);
+      failures.current += 1;
+      if (failures.current >= 2) setOffline(true);
     };
     refresh().catch(onFail);
     const timer = window.setInterval(() => refresh().catch(onFail), 1000);
@@ -370,14 +387,20 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
     if (lastMoveSeq.current === move.seq) return;
     lastMoveSeq.current = move.seq;
     if (move.kind === 'bid') return;
-    const team = game.players.find((item: any) => item.id === move.player_id)?.team ?? 0;
-    setFly({ seq: move.seq, card: move.card, floor: move.kind === 'capture' ? move.floor : [], team });
-    const timer = window.setTimeout(() => setFly(null), 1300);
+    const remaining = new Set<string>((game.floor as FloorItem[]).map((item) => item.id));
+    const removed = prevFloorItems.current
+      .map((item, index) => ({ item, index }))
+      .filter((entry) => !remaining.has(entry.item.id));
+    if (!removed.length) return;
+    const dir = move.kind === 'build' ? 'merge' : move.player_id === session?.playerId ? 'down' : 'up';
+    setGhosts(removed.map((entry) => ({ ...entry, dir })));
+    const timer = window.setTimeout(() => setGhosts([]), 750);
     return () => window.clearTimeout(timer);
   }, [game?.last_move?.seq]);
 
   useEffect(() => {
     previousFloor.current = new Set<string>((game?.floor || []).map((item: FloorItem) => item.id));
+    prevFloorItems.current = game?.floor || [];
   });
 
   async function run(action: () => Promise<any>, refreshAfter = true) {
@@ -385,7 +408,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
     setError('');
     try {
       const result = await action();
-      if (refreshAfter) await refresh();
+      if (refreshAfter) await refresh(true);
       return result;
     } catch (cause) {
       setError(cause instanceof ApiError || cause instanceof Error ? cause.message : 'The move could not be completed.');
@@ -417,6 +440,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
     }
     setExpired(false);
     updateSession(null);
+    roomRef.current = null;
     setRoom(null);
     setGame(null);
     setCode('');
@@ -575,6 +599,8 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
   };
   const messages = (game.recent_emotes || []).slice(-8);
   void tick;
+  const floorItems: { item: FloorItem; ghost?: 'up' | 'down' | 'merge' }[] = (game.floor as FloorItem[]).map((item) => ({ item }));
+  ghosts.forEach((entry) => floorItems.splice(Math.min(entry.index, floorItems.length), 0, { item: entry.item, ghost: entry.dir }));
   const secondsLeft: number | null = game.turn_seconds_left == null
     ? null
     : Math.max(0, Math.ceil(game.turn_seconds_left - (Date.now() - fetchedAt.current) / 1000));
@@ -650,12 +676,6 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
               <b>LAST MOVE</b> {describeMove(game.last_move, session.playerId)}
             </div>
           )}
-          {fly && (
-            <div className={`seep-fly seep-fly-team-${fly.team}`} key={fly.seq} aria-hidden="true">
-              {fly.card && <span className="seep-fly-played">{showCard(fly.card)}</span>}
-              {fly.floor.map((item, index) => <span className="seep-fly-captured" style={{ animationDelay: `${0.35 + index * 0.06}s` }} key={`${item}-${index}`}>{labelFor(item)}</span>)}
-            </div>
-          )}
           {game.status === 'hand_complete' ? (
             <section className="seep-deal-result" aria-live="polite">
               <span className="eyebrow">DEAL RESULT</span>
@@ -668,13 +688,37 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
           ) : (
             <>
               <div className="seep-floor">
-                {(game.floor as FloorItem[]).map((item) => (
-                  <article aria-label={item.kind === 'house' ? `${item.value} house` : `Loose ${showCard(item.card!)}`} key={item.id} className={`seep-floor-item${previousFloor.current.size && !previousFloor.current.has(item.id) ? ' seep-floor-new' : ''}${suggestedFloorIds.has(item.id) ? ` seep-floor-suggested-${suggestedFloorKind}` : selectedCard && isTurn ? ' seep-floor-dim' : ''}${item.kind === 'house' ? ' seep-house' : ''}`}>
-                    {item.kind === 'house'
-                      ? <><small>{item.cemented ? 'CEMENTED HOUSE' : 'HOUSE'}</small><b>{item.value}</b><span>{item.cards?.map(showCard).join(' ')}</span></>
-                      : <><small>{item.value}</small><b className={['H', 'D'].includes(item.card!.slice(-1)) ? 'seep-red-text' : ''}>{showCard(item.card!)}</b></>}
-                  </article>
-                ))}
+                {floorItems.map(({ item, ghost }) => {
+                  const isHouse = item.kind === 'house';
+                  const lit = !ghost && suggestedFloorIds.has(item.id);
+                  const classes = [
+                    'seep-floor-item',
+                    isHouse ? 'seep-house' : '',
+                    isHouse && item.cemented ? 'seep-house-cemented' : '',
+                    isHouse ? `seep-house-team-${(item.owners || [0])[0]}` : '',
+                    !ghost && !lit && previousFloor.current.size && !previousFloor.current.has(item.id) ? 'seep-floor-new' : '',
+                    lit ? `seep-floor-suggested-${suggestedFloorKind}` : !ghost && selectedCard && isTurn ? 'seep-floor-dim' : '',
+                    ghost ? `seep-floor-ghost seep-ghost-${ghost}` : '',
+                  ].filter(Boolean).join(' ');
+                  return (
+                    <article aria-hidden={ghost ? true : undefined} aria-label={isHouse ? `${item.value} house` : `Loose ${showCard(item.card!)}`} key={ghost ? `ghost-${item.id}` : item.id} className={classes}>
+                      {isHouse ? (
+                        <>
+                          <span className="seep-house-value">{item.value}</span>
+                          <small>{item.cemented ? '🔒 CEMENTED' : 'HOUSE'}</small>
+                          <div className="seep-house-cards">
+                            {item.cards?.map((card, index) => <em key={`${card}-${index}`} className={['H', 'D'].includes(card.slice(-1)) ? 'seep-red-text' : ''}>{showCard(card)}</em>)}
+                          </div>
+                          <div className="seep-house-owners">
+                            {(item.owners || []).map((team) => <i key={team} className={`seep-owner-${team}`}>{team === ownTeam ? 'YOUR TEAM' : `TEAM ${team + 1}`}</i>)}
+                          </div>
+                        </>
+                      ) : (
+                        <><small>{item.value}</small><b className={['H', 'D'].includes(item.card!.slice(-1)) ? 'seep-red-text' : ''}>{showCard(item.card!)}</b></>
+                      )}
+                    </article>
+                  );
+                })}
                 {!game.floor.length && <span className="seep-empty-floor">FLOOR CLEAR</span>}
               </div>
               <div className="seep-player-rail">

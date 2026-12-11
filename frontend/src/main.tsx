@@ -13,6 +13,7 @@ import { useRoyaleAudio } from './royale-audio';
 import './style.css';
 import './entry-flow.css';
 import './polish.css';
+import './home.css';
 
 type Screen =
   | 'splash'
@@ -719,24 +720,51 @@ function App() {
 
   if (screen === 'menu') {
     return (
-      <main className="menu">
-        <div className="brand">
+      <main className="menu home-v2">
+        <header className="home-top">
+          <b className="home-logo">♠ PLAYADDA</b>
           <div className="menu-account">{accountChip()}</div>
-          <span>♠</span>
-          <h1>PLAY<b>ADDA</b></h1>
-          <p>Pick a game. Bring your people.</p>
-          {authError && <div className="auth-status" role="status">{authError}</div>}
-          {auth.status === 'checking' && authError && <button className="account-signin" onClick={() => void retrySessionCheck()}>RETRY SESSION CHECK</button>}
-        </div>
-        <nav>
-          <button onClick={() => requestEntry('play')}>▶ <span>PLAY</span></button>
-          <button onClick={() => auth.status === 'signed_in' ? setScreen('friends') : requestEntry('friends')}>♧ <span>FRIENDS &amp; INVITES</span></button>
+        </header>
+        <section className="home-hero">
+          <div className="home-hero-copy">
+            <span className="home-kicker">PRIVATE TABLES · PLAY WITH FRIENDS · FREE</span>
+            <h1 className="home-title">PLAY<b>ADDA</b></h1>
+            <p>Four classic table games in one place. Create a room, share the code, and start playing in seconds.</p>
+            {authError && <div className="auth-status" role="status">{authError}</div>}
+            {auth.status === 'checking' && authError && <button className="account-signin" onClick={() => void retrySessionCheck()}>RETRY SESSION CHECK</button>}
+            <div className="home-cta">
+              <button className="gold home-play" onClick={() => requestEntry('play')}>▶ PLAY NOW</button>
+              <button className="dark" onClick={() => auth.status === 'signed_in' ? setScreen('friends') : requestEntry('friends')}>♧ FRIENDS &amp; INVITES</button>
+            </div>
+          </div>
+          <div className="home-fan" aria-hidden="true">
+            {[['A', '♠'], ['K', '♥'], ['Q', '♣'], ['J', '♦'], ['10', '♠']].map(([rank, suit], index) => (
+              <span key={rank} className={`home-fan-card${'♥♦'.includes(suit) ? ' red' : ''}`} style={{ ['--i' as any]: index }}><small>{rank}</small><b>{suit}</b></span>
+            ))}
+          </div>
+        </section>
+        <section className="home-games" aria-label="Games">
+          {[
+            ['♠', 'Bluff Royale', 'Claim it, sell it, call the bluff.', '2–8 players'],
+            ['♛', 'Teen Patti', 'Three-card showdowns with virtual coins.', '2–8 players'],
+            ['✎', 'Draw & Guess', 'Sketch the secret word before time runs out.', '2–8 players'],
+            ['♦', 'Seep', 'Build houses, sweep the floor, win the match.', '2 or 4 players'],
+          ].map(([icon, name, text, players]) => (
+            <button key={name} className="home-game" onClick={() => requestEntry('play')}>
+              <i>{icon}</i>
+              <h3>{name}</h3>
+              <p>{text}</p>
+              <small>{players}</small>
+            </button>
+          ))}
+        </section>
+        <div className="home-links">
           <button onClick={() => auth.status === 'signed_in' ? void openProfile() : requestEntry('profile')}>♙ <span>MY PROFILE</span></button>
           <button onClick={() => setScreen('rules')}>▤ <span>HOW TO PLAY</span></button>
-          <button onClick={() => setScreen('guide')}>♛ <span>PLATFORM &amp; CREATOR</span></button>
           <button onClick={() => requestEntry('history')}>◷ <span>PREVIOUS GAMES</span></button>
+          <button onClick={() => setScreen('guide')}>♛ <span>ABOUT</span></button>
           <button onClick={() => setScreen('options')}>⚙ <span>OPTIONS</span></button>
-        </nav>
+        </div>
         <section className="home-extras">
           <section className="feedback-panel" aria-labelledby="feedback-title">
             <h2 id="feedback-title">FEEDBACK</h2>
@@ -816,7 +844,7 @@ function App() {
             <article className="game-card seep-game-card">
               <span className="game-card-icon">♠</span>
               <h3>SEEP</h3>
-              <p>Build your ghar, sweep the floor, and win the baazi with a partner or head-to-head.</p>
+              <p>Build houses, sweep the floor, and win the match with a partner or head-to-head.</p>
               <button className="gold" onClick={() => setScreen('seep')}>PLAY SEEP</button>
             </article>
           </div>

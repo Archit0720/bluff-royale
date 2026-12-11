@@ -1,10 +1,13 @@
 import asyncio
+import logging
 import pickle
 import time
 from abc import ABC, abstractmethod
 from contextlib import asynccontextmanager
 
 from sqlalchemy import text
+
+log = logging.getLogger(__name__)
 
 EMOTE_TTL_SECONDS = 30
 EMOTE_LIMIT = 18
@@ -122,35 +125,48 @@ class MemoryRoomStore(RoomStore):
 class SnapshotRoomStore(MemoryRoomStore):
     """Memory store that also snapshots rooms to the SQL database.
 
-    Live rooms stay in memory for speed, but every save is written through, so
-    a room can be restored after the backend restarts or sleeps.
+    Live rooms stay in memory, so gameplay never waits on the database. Saves are
+    queued and written by a background thread (only the newest snapshot of each
+    room is kept), and a failed write is logged instead of failing the request.
+    On a memory miss, such as after a restart, the room is restored from the DB.
     """
 
     def __init__(self, engine):
         super().__init__()
         self.engine = engine
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    "CREATE TABLE IF NOT EXISTS room_snapshots ("
-                    "key VARCHAR(64) PRIMARY KEY, "
-                    "payload BLOB NOT NULL, "
-                    "expires_at FLOAT NOT NULL)"
-                    if engine.dialect.name == "sqlite"
-                    else "CREATE TABLE IF NOT EXISTS room_snapshots ("
-                    "key VARCHAR(64) PRIMARY KEY, "
-                    "payload BYTEA NOT NULL, "
-                    "expires_at DOUBLE PRECISION NOT NULL)"
+        self.pending = {}
+        self.flusher = None
+        blob = "BLOB" if engine.dialect.name == "sqlite" else "BYTEA"
+        real = "FLOAT" if engine.dialect.name == "sqlite" else "DOUBLE PRECISION"
+        try:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "CREATE TABLE IF NOT EXISTS room_snapshots ("
+                        "key VARCHAR(64) PRIMARY KEY, "
+                        f"payload {blob} NOT NULL, "
+                        f"expires_at {real} NOT NULL)"
+                    )
                 )
-            )
+        except Exception:
+            log.exception("Could not prepare the room snapshot table.")
 
     async def set(self, key, value, ttl):
         await super().set(key, value, ttl)
-        params = {
-            "key": key,
-            "payload": pickle.dumps(value),
-            "expires_at": time.time() + ttl,
-        }
+        self.pending[key] = (pickle.dumps(value), time.time() + ttl)
+        if self.flusher is None or self.flusher.done():
+            self.flusher = asyncio.create_task(self._flush())
+
+    async def _flush(self):
+        while self.pending:
+            key = next(iter(self.pending))
+            payload, expires_at = self.pending.pop(key)
+            try:
+                await asyncio.to_thread(self._write, key, payload, expires_at)
+            except Exception:
+                log.exception("Could not save a room snapshot.")
+
+    def _write(self, key, payload, expires_at):
         with self.engine.begin() as connection:
             connection.execute(
                 text(
@@ -159,18 +175,33 @@ class SnapshotRoomStore(MemoryRoomStore):
                     "ON CONFLICT (key) DO UPDATE SET "
                     "payload = excluded.payload, expires_at = excluded.expires_at"
                 ),
-                params,
+                {"key": key, "payload": payload, "expires_at": expires_at},
+            )
+
+    def _read(self, key):
+        with self.engine.begin() as connection:
+            return connection.execute(
+                text("SELECT payload, expires_at FROM room_snapshots WHERE key = :key"),
+                {"key": key},
+            ).first()
+
+    def _remove(self, key):
+        with self.engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM room_snapshots WHERE key = :key"), {"key": key}
             )
 
     async def get(self, key):
         room = await super().get(key)
         if room is not None:
             return room
-        with self.engine.begin() as connection:
-            row = connection.execute(
-                text("SELECT payload, expires_at FROM room_snapshots WHERE key = :key"),
-                {"key": key},
-            ).first()
+        if key in self.pending:
+            return None
+        try:
+            row = await asyncio.to_thread(self._read, key)
+        except Exception:
+            log.exception("Could not restore a room snapshot.")
+            return None
         if row is None:
             return None
         if row.expires_at <= time.time():
@@ -183,7 +214,8 @@ class SnapshotRoomStore(MemoryRoomStore):
 
     async def delete(self, key):
         await super().delete(key)
-        with self.engine.begin() as connection:
-            connection.execute(
-                text("DELETE FROM room_snapshots WHERE key = :key"), {"key": key}
-            )
+        self.pending.pop(key, None)
+        try:
+            await asyncio.to_thread(self._remove, key)
+        except Exception:
+            log.exception("Could not delete a room snapshot.")

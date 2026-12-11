@@ -72,7 +72,12 @@ class History:
         from . import auth  # Register authentication tables on the shared metadata.
 
         args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-        self.engine = create_engine(url, connect_args=args)
+        self.engine = create_engine(
+            url,
+            connect_args=args,
+            pool_pre_ping=True,
+            pool_recycle=240,
+        )
         auth.Base.metadata.create_all(self.engine)
         with self.engine.begin() as connection:
             if connection.dialect.name == "postgresql":

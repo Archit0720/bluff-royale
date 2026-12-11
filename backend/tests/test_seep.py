@@ -212,6 +212,7 @@ def test_seep_room_survives_store_restart(tmp_path):
         first = SeepManager(SnapshotRoomStore(engine), history=None)
         room, _ = await first.create("user-1", "Host")
         second = SeepManager(SnapshotRoomStore(engine), history=None)
+        await first.store.flusher
         restored = await second.get(room.id)
         assert restored.creator_id == "user-1"
         assert restored.players[0].name == "Host"

@@ -1349,66 +1349,36 @@
 
 /* ---- Card motion ---- */
 .seep-floor-new {
-  animation: seep-floor-in .5s cubic-bezier(.2, .9, .3, 1.2);
+  animation: seep-floor-in .32s ease-out;
 }
 
 @keyframes seep-floor-in {
-  from { opacity: 0; transform: translateY(90px) scale(.7) rotate(-6deg); }
+  from { opacity: 0; transform: scale(.8); }
   to { opacity: 1; transform: none; }
 }
 
-.seep-play-area { position: relative; }
-
-.seep-fly {
-  position: absolute;
-  inset: 0;
-  z-index: 15;
+.seep-floor-ghost {
   pointer-events: none;
-  overflow: hidden;
+  box-shadow: 0 0 22px #f4d45fcc, 0 5px 12px #0008;
+  animation: seep-ghost-down .7s ease-in forwards;
 }
 
-.seep-fly span {
-  position: absolute;
-  left: 50%;
-  display: grid;
-  place-items: center;
-  min-width: 42px;
-  height: 58px;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: #f4eedf;
-  color: #182118;
-  font: 900 18px Georgia, serif;
-  box-shadow: 0 6px 16px #000a;
+.seep-ghost-up { animation-name: seep-ghost-up; }
+.seep-ghost-merge { animation-name: seep-ghost-merge; }
+
+@keyframes seep-ghost-down {
+  to { opacity: 0; transform: translateY(80px) scale(.6); }
 }
 
-.seep-fly-played {
-  bottom: 12%;
-  animation: seep-fly-played .6s ease-out forwards;
+@keyframes seep-ghost-up {
+  to { opacity: 0; transform: translateY(-80px) scale(.6); }
 }
 
-.seep-fly-captured {
-  top: 45%;
-  opacity: 0;
-  animation: seep-fly-left 1s ease-in forwards;
+@keyframes seep-ghost-merge {
+  to { opacity: 0; transform: scale(.4); }
 }
 
-.seep-fly-team-1 .seep-fly-captured { animation-name: seep-fly-right; }
-
-@keyframes seep-fly-played {
-  from { opacity: 1; transform: translate(-50%, 0) scale(1); }
-  to { opacity: 0; transform: translate(-50%, -190px) scale(.85) rotate(8deg); }
-}
-
-@keyframes seep-fly-left {
-  0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
-  100% { opacity: 0; transform: translate(-260%, -230px) scale(.4); }
-}
-
-@keyframes seep-fly-right {
-  0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
-  100% { opacity: 0; transform: translate(160%, -230px) scale(.4); }
-}
+.seep-play-area { position: relative; }
 
 /* ---- Armed (tap again) button ---- */
 .seep-action-button.seep-action-armed:not(:disabled) {
@@ -1444,5 +1414,170 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .seep-floor-new, .seep-fly, .seep-last-move, .seep-timer-urgent { animation: none; }
+  .seep-floor-new, .seep-floor-ghost, .seep-last-move, .seep-timer-urgent { animation: none; }
+}
+
+/* ---- Houses ---- */
+.seep-floor-item.seep-house {
+  position: relative;
+  width: min(132px, 36vw);
+  min-height: 110px;
+  margin-top: 30px;
+  padding: 18px 8px 8px;
+  gap: 6px;
+  border: 2px solid #8f7433;
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(180deg, #f1dc9c, #c9a955);
+  color: #2b2414;
+  --roof: #8a3b2a;
+  --team: #6aa7ff;
+}
+
+.seep-floor-item.seep-house::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: -34px;
+  height: 34px;
+  background: var(--roof);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.seep-floor-item.seep-house.seep-house-team-1 { --team: #ff8aa0; }
+
+.seep-floor-item.seep-house.seep-house-cemented {
+  border-color: #5a6470;
+  background: linear-gradient(180deg, #cfd5db, #8b95a1);
+  --roof: #3d4753;
+}
+
+.seep-house .seep-house-value {
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff3c4;
+  font: 900 22px Georgia, serif;
+  text-shadow: 0 1px 3px #000a;
+}
+
+.seep-floor-item.seep-house > small {
+  color: #4a3d1c;
+  font-size: 8px;
+  letter-spacing: .12em;
+}
+
+.seep-house-cemented > small { color: #27303a; }
+
+.seep-house-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+}
+
+.seep-house-cards em {
+  min-width: 26px;
+  padding: 3px 4px;
+  border-radius: 3px;
+  background: #fffaf0;
+  color: #182118;
+  font: 900 12px Georgia, serif;
+  font-style: normal;
+  text-align: center;
+  box-shadow: 0 1px 3px #0006;
+}
+
+.seep-house-cards em.seep-red-text { color: #b52e35; }
+
+.seep-house-owners {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+}
+
+.seep-house-owners i {
+  padding: 2px 5px;
+  border-radius: 8px;
+  background: #1b2a20;
+  color: #d7f1df;
+  font-size: 7px;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: .08em;
+}
+
+.seep-house-owners i.seep-owner-0 { border-bottom: 2px solid #6aa7ff; }
+.seep-house-owners i.seep-owner-1 { border-bottom: 2px solid #ff8aa0; }
+
+@media (max-width: 520px) {
+  .seep-floor-item.seep-house {
+    width: min(118px, 40vw);
+  }
+}
+
+/* ---- Hand: overlapping fan, same look as the Bluff table ---- */
+.seep-hand-wrap {
+  padding: 8px 10px 10px;
+  border: 0;
+  border-top: 1px solid #4b3e25;
+  background: linear-gradient(#070d09, #030504);
+}
+
+.seep-hand-heading { margin-bottom: 0; }
+
+.seep-hand-groups {
+  display: flex;
+  align-items: flex-end;
+  justify-content: safe center;
+  gap: 0;
+  min-height: 0;
+  padding: 24px 12px 8px;
+  overflow-x: auto;
+}
+
+.seep-hand-group {
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.seep-hand-group > small { display: none; }
+.seep-hand-group + .seep-hand-group { margin-left: -12px; }
+.seep-hand-group > div { display: flex; gap: 0; }
+.seep-hand-group .seep-card + .seep-card { margin-left: -12px; }
+
+.seep-card {
+  flex: 0 0 58px;
+  align-content: center;
+  justify-items: center;
+  width: 58px;
+  height: 86px;
+  padding: 0;
+  border: 1px solid #bdb5a0;
+  border-radius: 7px;
+  background: #f5efdf;
+  box-shadow: 0 5px 15px #0009;
+  transition: transform .15s ease, outline-color .15s ease;
+}
+
+.seep-card small { font: 700 15px Inter, Arial, sans-serif; text-align: center; }
+.seep-card b { font: 900 26px Georgia, serif; text-align: center; line-height: 1.1; }
+
+.seep-card:not(:disabled):hover { transform: translateY(-8px); z-index: 4; }
+.seep-card-selected { transform: translateY(-17px); z-index: 5; outline: 3px solid #e3b94f; outline-offset: 0; }
+
+@media (max-width: 700px) {
+  .seep-card { flex-basis: 54px; width: 54px; height: 80px; }
+  .seep-hand-group + .seep-hand-group,
+  .seep-hand-group .seep-card + .seep-card { margin-left: -16px; }
+}
+
+/* Dimmed cards stay opaque so overlapping neighbours don't show through */
+.seep-card.seep-card-dim:not(.seep-card-selected) {
+  opacity: 1;
+  filter: grayscale(.8) brightness(.65);
 }
