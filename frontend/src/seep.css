@@ -1235,3 +1235,214 @@
   opacity: .45;
   filter: grayscale(.7);
 }
+
+/* ---- Connection banner ---- */
+.seep-net-banner {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  background: #3a2d0c;
+  border-bottom: 1px solid #e5c46e88;
+  color: #ffe9a6;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-align: center;
+}
+
+.seep-net-banner i {
+  width: 10px;
+  height: 10px;
+  border: 2px solid #ffe9a6;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: seep-spin .8s linear infinite;
+}
+
+.seep-net-offline {
+  background: #4a1616;
+  border-bottom-color: #ff8f8f88;
+  color: #ffd2d2;
+}
+
+@keyframes seep-spin { to { transform: rotate(360deg); } }
+
+/* ---- Header mute ---- */
+.seep-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.seep-header .seep-mute {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: 15px;
+}
+
+/* ---- Turn timer ---- */
+.seep-timer {
+  position: relative;
+  height: 22px;
+  margin: 4px 0 6px;
+  overflow: hidden;
+  border: 1px solid #ffffff22;
+  border-radius: 11px;
+  background: #00000055;
+}
+
+.seep-timer i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #2e7d4f, #5ecb8e);
+  transition: width .5s linear;
+}
+
+.seep-timer-mine i { background: linear-gradient(90deg, #a9862f, #f4d45f); }
+.seep-timer-urgent i { background: linear-gradient(90deg, #a62a2a, #ff6b6b); }
+.seep-timer-urgent { animation: seep-suggestion-pulse .6s ease-in-out infinite alternate; }
+
+.seep-timer span {
+  position: relative;
+  display: block;
+  line-height: 22px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .1em;
+  text-align: center;
+  text-shadow: 0 1px 2px #000a;
+}
+
+/* ---- Last move ---- */
+.seep-last-move {
+  margin: 4px 0 8px;
+  padding: 8px 12px;
+  border-left: 3px solid #e5c46e;
+  background: #00000055;
+  color: #f3ead4;
+  font-size: 12px;
+  line-height: 1.4;
+  animation: seep-slide-in .4s ease-out;
+}
+
+.seep-last-move b {
+  margin-right: 6px;
+  color: #e5c46e;
+  font-size: 9px;
+  letter-spacing: .14em;
+}
+
+.seep-last-move-mine { border-left-color: #5ecb8e; }
+
+@keyframes seep-slide-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---- Card motion ---- */
+.seep-floor-new {
+  animation: seep-floor-in .5s cubic-bezier(.2, .9, .3, 1.2);
+}
+
+@keyframes seep-floor-in {
+  from { opacity: 0; transform: translateY(90px) scale(.7) rotate(-6deg); }
+  to { opacity: 1; transform: none; }
+}
+
+.seep-play-area { position: relative; }
+
+.seep-fly {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.seep-fly span {
+  position: absolute;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  height: 58px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #f4eedf;
+  color: #182118;
+  font: 900 18px Georgia, serif;
+  box-shadow: 0 6px 16px #000a;
+}
+
+.seep-fly-played {
+  bottom: 12%;
+  animation: seep-fly-played .6s ease-out forwards;
+}
+
+.seep-fly-captured {
+  top: 45%;
+  opacity: 0;
+  animation: seep-fly-left 1s ease-in forwards;
+}
+
+.seep-fly-team-1 .seep-fly-captured { animation-name: seep-fly-right; }
+
+@keyframes seep-fly-played {
+  from { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -190px) scale(.85) rotate(8deg); }
+}
+
+@keyframes seep-fly-left {
+  0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-260%, -230px) scale(.4); }
+}
+
+@keyframes seep-fly-right {
+  0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(160%, -230px) scale(.4); }
+}
+
+/* ---- Armed (tap again) button ---- */
+.seep-action-button.seep-action-armed:not(:disabled) {
+  border-color: #fff3b0;
+  background: #6b5416;
+  color: #fff7cf;
+  box-shadow: 0 0 0 2px #fff3b0, 0 0 22px #f4d45fcc;
+}
+
+/* ---- Bottom dock: hand + actions stay reachable ---- */
+.seep-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  margin: 0 -4px;
+  padding: 4px 4px max(6px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, #07120b00, #07120bf2 14px);
+}
+
+@media (max-width: 700px) {
+  .seep-card {
+    width: 50px;
+    height: 74px;
+  }
+
+  .seep-card b { font-size: 24px; }
+  .seep-hand-wrap { margin-top: 6px; padding: 8px; }
+  .seep-hand-groups { min-height: 92px; }
+  .seep-action-bar { margin-top: 8px; }
+  .seep-action-button { min-height: 44px; font-size: 10px; }
+  .seep-action-bar > span { font-size: 11px; }
+  .seep-chat-panel { order: 2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seep-floor-new, .seep-fly, .seep-last-move, .seep-timer-urgent { animation: none; }
+}

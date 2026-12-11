@@ -2,7 +2,7 @@ import secrets
 import time
 from dataclasses import dataclass, field
 
-from ..config import ROOM_TTL_SECONDS
+from ..config import ROOM_TTL_SECONDS, SEEP_TURN_SECONDS
 from ..seep import SeepGame, SeepPlayer
 
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -129,7 +129,7 @@ class SeepManager:
                 raise ValueError(f"Seep {mode} requires exactly {expected} players.")
             room.mode = mode
             room.started_at = time.time()
-            room.game = SeepGame(room.players, mode)
+            room.game = SeepGame(room.players, mode, turn_seconds=SEEP_TURN_SECONDS)
             room.game.start()
             await self.save(room)
             return room
@@ -169,6 +169,22 @@ class SeepManager:
             if room.game is None:
                 raise RuntimeError("The Seep match has not started.")
             room.game.next_deal()
+            await self.save(room)
+            return room
+
+    async def rematch(self, room_id, user_id):
+        key = self._key(room_id)
+        async with self.store.room_lock(key):
+            room = await self.get(room_id)
+            self.player_for_user(room, user_id)
+            if room.creator_id != user_id:
+                raise PermissionError("Only the host can start a rematch.")
+            if room.game is None or room.game.status != "finished":
+                raise RuntimeError("A rematch is available once the match has finished.")
+            room.game = SeepGame(room.players, room.mode, turn_seconds=SEEP_TURN_SECONDS)
+            room.game.start()
+            room.started_at = time.time()
+            room.history_saved = False
             await self.save(room)
             return room
 
@@ -224,6 +240,14 @@ class SeepManager:
         room, player = await self.get_for_room_user(room_id, user_id)
         if room.game is None:
             raise RuntimeError("The Seep match has not started.")
+        if room.game.turn_expired():
+            async with self.store.room_lock(self._key(room.id)):
+                room = await self.get(room_id)
+                if room.game.auto_play_if_expired():
+                    if room.game.status == "finished" and not room.history_saved:
+                        self.history.save_seep_match(room)
+                        room.history_saved = True
+                    await self.save(room)
         state = room.game.public_state(player.id if player else None)
         state["game_id"] = room.id
         state["is_host"] = room.creator_id == user_id

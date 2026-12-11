@@ -3,6 +3,7 @@ import os
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./bluff_history.db")
 ROOM_TTL_SECONDS = int(os.getenv("ROOM_TTL_SECONDS", "86400"))
 TURN_SECONDS = int(os.getenv("TURN_SECONDS", "25"))
+SEEP_TURN_SECONDS = int(os.getenv("SEEP_TURN_SECONDS", "45"))
 
 FRONTEND_URL = os.getenv(
     "FRONTEND_URL",

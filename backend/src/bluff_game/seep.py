@@ -1,3 +1,4 @@
+import copy
 import random
 import time
 from dataclasses import dataclass, field
@@ -55,6 +56,10 @@ class SeepGame:
     deal_history: list[dict] = field(default_factory=list)
     started_at: float = 0
     plays_this_deal: int = 0
+    turn_seconds: int = 45
+    turn_started_at: float = 0
+    last_move: dict | None = None
+    move_seq: int = 0
 
     def start(self, seed=None):
         if self.mode not in ("1v1", "2v2"):
@@ -115,8 +120,105 @@ class SeepGame:
         self.bid_value = value
         self.status = "opening"
         self._record("bid", player_id=player.id, value=value)
+        self._set_last_move(player, "bid", house_value=value)
 
-    def act(self, player_id, action, card, floor_ids=None, house_value=None):
+    def _floor_label(self, floor_id):
+        house = next((item for item in self.houses if item["id"] == floor_id), None)
+        return f"house {house['value']}" if house else floor_id
+
+    def _set_last_move(self, player, kind, card=None, floor_labels=None, house_value=None, auto=False):
+        self.move_seq += 1
+        self.last_move = {
+            "seq": self.move_seq,
+            "player_id": player.id,
+            "player_name": player.name,
+            "kind": kind,
+            "card": card,
+            "floor": floor_labels or [],
+            "house_value": house_value,
+            "auto": auto,
+        }
+
+    def act(self, player_id, action, card, floor_ids=None, house_value=None, auto=False):
+        labels = [self._floor_label(item) for item in (floor_ids or [])]
+        player = self.current_player
+        self._act(player_id, action, card, floor_ids, house_value)
+        self._set_last_move(player, action, card, labels, house_value, auto)
+
+    def turn_expired(self, now=None):
+        if self.status not in ("bidding", "opening", "playing"):
+            return False
+        now = time.time() if now is None else now
+        return bool(self.turn_started_at) and now - self.turn_started_at >= self.turn_seconds
+
+    def auto_play_if_expired(self, now=None):
+        if not self.turn_expired(now):
+            return False
+        self.auto_play()
+        return True
+
+    @staticmethod
+    def _find_subset(items, target, start=0, chosen=()):
+        total = sum(value for _, value in chosen)
+        if chosen and total == target:
+            return list(chosen)
+        if total >= target:
+            return None
+        for index in range(start, len(items)):
+            if total + items[index][1] > target:
+                continue
+            found = SeepGame._find_subset(items, target, index + 1, (*chosen, items[index]))
+            if found:
+                return found
+        return None
+
+    def _capture_ids(self, value):
+        remaining = [(card, card_value(card)) for card in self.floor]
+        ids = []
+        while True:
+            group = self._find_subset(remaining, value)
+            if not group:
+                break
+            ids.extend(card for card, _ in group)
+            used = {card for card, _ in group}
+            remaining = [item for item in remaining if item[0] not in used]
+        ids.extend(house["id"] for house in self.houses if house["value"] == value)
+        return ids
+
+    def auto_play(self):
+        """Play a legal move for the current player when their turn timer expires."""
+        player = self.current_player
+        if self.status == "bidding":
+            value = min(card_value(card) for card in player.cards if card_value(card) >= 9)
+            self.bid(player.id, value)
+            self._set_last_move(player, "bid", house_value=value, auto=True)
+            return
+        loose = [(card, card_value(card)) for card in self.floor]
+        attempts = []
+        for card in player.cards:
+            ids = self._capture_ids(card_value(card))
+            if ids:
+                attempts.append((0, -len(ids), "capture", card, ids, None))
+        for card in sorted(player.cards, key=lambda item: (card_points(item), card_value(item))):
+            attempts.append((1, 0, "throw", card, [], None))
+        targets = [self.bid_value] if self.status == "opening" else [9, 10, 11, 12, 13]
+        for card in player.cards:
+            for target in targets:
+                needed = target - card_value(card)
+                group = self._find_subset(loose, needed) if needed > 0 else None
+                if group:
+                    attempts.append((2, 0, "build", card, [item for item, _ in group], target))
+        for _, _, action, card, ids, target in sorted(attempts, key=lambda item: item[:2]):
+            trial = copy.deepcopy(self)
+            try:
+                trial._act(player.id, action, card, ids, target)
+            except (ValueError, RuntimeError, PermissionError):
+                continue
+            self.act(player.id, action, card, ids, target, auto=True)
+            return
+        raise RuntimeError("No legal automatic move was found.")
+
+    def _act(self, player_id, action, card, floor_ids=None, house_value=None):
         if self.status not in ("opening", "playing"):
             raise RuntimeError("There is no active Seep turn.")
         player = self.current_player
@@ -419,7 +521,8 @@ class SeepGame:
         return self.players[self.current_player_index]
 
     def _record(self, event_type, **details):
-        self.event_log.append({"type": event_type, "at": time.time(), **details})
+        self.turn_started_at = time.time()
+        self.event_log.append({"type": event_type, "at": self.turn_started_at, **details})
 
     def public_state(self, player_id=None):
         player = next((item for item in self.players if item.id == player_id), None)
@@ -470,4 +573,11 @@ class SeepGame:
             "winner_team": self.winner_team,
             "available_actions": available_actions,
             "recent_events": self.event_log[-16:],
+            "last_move": self.last_move,
+            "turn_seconds": self.turn_seconds,
+            "turn_seconds_left": (
+                max(0, round(self.turn_seconds - (time.time() - self.turn_started_at)))
+                if current and self.turn_started_at
+                else None
+            ),
         }

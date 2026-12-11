@@ -238,6 +238,10 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/action"
     },
     {
+      "source": "/api/seep/rooms/:gameId/rematch",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/rematch"
+    },
+    {
       "source": "/api/seep/rooms/:gameId/next-deal",
       "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/next-deal"
     },

@@ -217,3 +217,46 @@ def test_seep_room_survives_store_restart(tmp_path):
         assert restored.players[0].name == "Host"
 
     asyncio.run(scenario())
+
+
+def test_seep_auto_play_after_turn_timeout_keeps_game_legal():
+    import random
+
+    from bluff_game.seep import SeepGame, SeepPlayer
+
+    for seed in range(25):
+        game = SeepGame([SeepPlayer("a", "A"), SeepPlayer("b", "B")], "1v1", turn_seconds=1)
+        game.start(seed=seed)
+        for _ in range(200):
+            if game.status not in ("bidding", "opening", "playing"):
+                break
+            game.turn_started_at -= 5
+            assert game.auto_play_if_expired()
+            assert game.last_move["auto"] is True
+        assert game.status in ("hand_complete", "finished")
+
+
+def test_seep_rematch_resets_finished_match(tmp_path):
+    import asyncio
+
+    from sqlalchemy import create_engine
+
+    from bluff_game.api.seep_manager import SeepManager
+    from bluff_game.storage.room_store import SnapshotRoomStore
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'rematch.sqlite'}")
+
+    async def scenario():
+        manager = SeepManager(SnapshotRoomStore(engine), history=None)
+        room, _ = await manager.create("host", "Host")
+        await manager.join(room.id, "guest", "Guest")
+        await manager.start(room.id, "host", "1v1")
+        room = await manager.get(room.id)
+        room.game.status = "finished"
+        room.game.winner_team = 0
+        await manager.save(room)
+        again = await manager.rematch(room.id, "host")
+        assert again.game.status == "bidding"
+        assert again.game.hand_number == 1
+
+    asyncio.run(scenario())

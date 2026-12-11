@@ -181,6 +181,8 @@ export const api = {
     floor_ids: string[],
     house_value?: number,
   ) => post(`/seep/rooms/${gameId}/action`, { action, card, floor_ids, house_value }),
+  seepRematch: (gameId: string) =>
+    post(`/seep/rooms/${gameId}/rematch`, {}),
   seepNextDeal: (gameId: string) =>
     post(`/seep/rooms/${gameId}/next-deal`, {}),
   seepChat: (gameId: string, text: string) =>

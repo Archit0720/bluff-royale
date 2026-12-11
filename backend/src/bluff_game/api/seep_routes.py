@@ -135,6 +135,15 @@ async def next_deal(gid: str, request: Request, identity=Depends(current_identit
         raise fail(error) from error
 
 
+@router.post("/{gid}/rematch")
+async def rematch(gid: str, request: Request, identity=Depends(current_identity)):
+    try:
+        room = await manager(request).rematch(gid, identity.user_id)
+        return {"game_id": room.id, "status": room.status}
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
 @router.post("/{gid}/spectate")
 async def spectate(gid: str, request: Request, identity=Depends(current_identity)):
     try:
