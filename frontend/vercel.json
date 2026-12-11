@@ -162,6 +162,18 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/join"
     },
     {
+      "source": "/api/drawing-guess/rooms/:gameId/spectate/leave",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/spectate/leave"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/:gameId/spectate",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/spectate"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/:gameId/chat",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/chat"
+    },
+    {
       "source": "/api/drawing-guess/rooms/:gameId/start",
       "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/start"
     },

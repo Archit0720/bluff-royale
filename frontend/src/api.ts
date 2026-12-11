@@ -140,6 +140,10 @@ export const api = {
     post('/drawing-guess/rooms', { player_name }),
   drawingJoin: (gameId: string, player_name: string) =>
     post(`/drawing-guess/rooms/${gameId}/join`, { player_name }),
+  drawingSpectate: (gameId: string) =>
+    post(`/drawing-guess/rooms/${gameId}/spectate`, {}),
+  drawingLeaveSpectating: (gameId: string) =>
+    post(`/drawing-guess/rooms/${gameId}/spectate/leave`, {}),
   drawingRoom: (gameId: string) => q(`/drawing-guess/rooms/${gameId}`),
   drawingState: (gameId: string) => q(`/drawing-guess/rooms/${gameId}/state`),
   drawingStart: (gameId: string) =>
@@ -152,6 +156,8 @@ export const api = {
     post(`/drawing-guess/rooms/${gameId}/clear`, {}),
   drawingGuess: (gameId: string, guess: string) =>
     post(`/drawing-guess/rooms/${gameId}/guess`, { guess }),
+  drawingChat: (gameId: string, text: string) =>
+    post(`/drawing-guess/rooms/${gameId}/chat`, { text }),
   drawingRate: (gameId: string, rating: number) =>
     post(`/drawing-guess/rooms/${gameId}/rate`, { rating }),
 };

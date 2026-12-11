@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerE
 import { api, ApiError } from './api';
 import type { UiSound } from './royale-audio';
 import RoomInvitePanel from './RoomInvitePanel';
+import SpectatorList from './SpectatorList';
 import './drawing-guess.css';
 
 type Props = {
@@ -161,13 +162,14 @@ function DrawingCanvas({
 export default function DrawingGuess({ initialName, initialCode = '', playSound, onExit }: Props) {
   const [name, setName] = useState(initialName);
   const [code, setCode] = useState(initialCode.toUpperCase());
-  const [session, setSession] = useState<{ gameId: string; playerId: string } | null>(null);
+  const [session, setSession] = useState<{ gameId: string; playerId: string; spectating?: boolean } | null>(null);
   const [room, setRoom] = useState<any>(null);
   const [game, setGame] = useState<any>(null);
   const [input, setInput] = useState('');
   const [color, setColor] = useState(colors[0]);
   const [brushWidth, setBrushWidth] = useState(7);
   const [busy, setBusy] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [error, setError] = useState('');
   const pollInFlight = useRef(false);
   const previousPhase = useRef('');
@@ -243,10 +245,29 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
     setSession({ gameId: joined.game_id, playerId: joined.player_id });
   }
 
+  async function spectateRoom() {
+    const joined = await api.drawingSpectate(code.trim());
+    setSession({ gameId: joined.game_id, playerId: '', spectating: true });
+  }
+
+  async function leaveRoom() {
+    if (session?.spectating) {
+      const left = await run(() => api.drawingLeaveSpectating(session.gameId), false);
+      if (!left) return;
+    }
+    setSession(null);
+    setRoom(null);
+    setGame(null);
+    setCode('');
+    setError('');
+  }
+
   async function sendGuess(event?: FormEvent<HTMLFormElement>, text = input) {
     event?.preventDefault();
     if (!session || !text.trim()) return;
-    const result = await run(() => api.drawingGuess(session.gameId, text.trim()));
+    const result = await run(() => session.spectating
+      ? api.drawingChat(session.gameId, text.trim())
+      : api.drawingGuess(session.gameId, text.trim()));
     if (result !== undefined) setInput('');
   }
 
@@ -283,6 +304,7 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
           <div className="dg-or">OR JOIN YOUR FRIENDS</div>
           <input className="code" value={code} maxLength={5} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="ROOM CODE" />
           <button className="dark" disabled={!name.trim() || code.length !== 5 || busy} onClick={() => void run(joinRoom, false)}>JOIN ROOM</button>
+          <button className="spectate-button" disabled={code.length !== 5 || busy} onClick={() => void run(spectateRoom, false)}>WATCH AS SPECTATOR</button>
           <small>2–8 players · 1,600+ real words and concepts · 7 seconds to choose</small>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
@@ -297,12 +319,13 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
   if (room.status === 'waiting') {
     return (
       <main className="page dg-page dg-lobby-page">
-        <button className="back" onClick={() => { setSession(null); setRoom(null); setGame(null); }}>← LEAVE ROOM</button>
+        <button className="back" onClick={() => void leaveRoom()}>← LEAVE ROOM</button>
         <section className="dg-lobby">
           <span className="eyebrow">DRAW &amp; GUESS · PRIVATE CANVAS</span>
           <h2>{room.game_id}</h2>
           <p>Invite your friends, then let the doodle chaos begin.</p>
-          <RoomInvitePanel gameType="drawing_guess" roomCode={room.game_id} />
+          {!room.is_spectator && <RoomInvitePanel gameType="drawing_guess" roomCode={room.game_id} />}
+          <SpectatorList names={room.spectators} className="dg-spectator-list" />
           <div className="dg-lobby-players">
             {room.players.map((player: any) => (
               <article key={player.id}><span>{player.name.slice(0, 1).toUpperCase()}</span><b>{player.name}</b><small>{room.is_host && player.id === session.playerId ? 'HOST' : 'READY'}</small></article>
@@ -311,7 +334,9 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
               <article className="dg-open-seat" key={index}><span>+</span><b>OPEN SEAT</b><small>JOINING SOON</small></article>
             ))}
           </div>
-          {room.is_host
+          {room.is_spectator
+            ? <p className="dg-waiting" role="status">SPECTATING · WAITING FOR THE HOST TO START</p>
+            : room.is_host
             ? <button className="gold dg-start" disabled={busy || room.players.length < 2} onClick={() => void run(() => api.drawingStart(session.gameId))}>START THE GAME</button>
             : <p className="dg-waiting">WAITING FOR THE HOST TO START</p>}
           <small>Everyone draws once · 60 seconds per sketch · rate each doodle after its turn</small>
@@ -326,15 +351,21 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
   }
 
   const players = game.players || [];
-  const isDrawer = game.is_drawer;
+  const isSpectating = room.is_spectator || session.spectating;
+  const isDrawer = !isSpectating && game.is_drawer;
   const canGuess = game.status === 'playing' && !isDrawer
+    && !isSpectating
     && !players.find((player: any) => player.id === session.playerId)?.guessed;
+  const canChat = !isDrawer && (isSpectating
+    ? ['choosing', 'playing', 'rating'].includes(game.status)
+    : game.status === 'playing');
 
   if (game.status === 'finished') {
     const sorted = [...players].sort((a: any, b: any) => b.score - a.score);
     return (
       <main className="dg-page dg-finished-page">
         <section className="dg-finished">
+          <SpectatorList names={room.spectators} className="dg-spectator-list" />
           <span className="eyebrow">THE CANVAS IS COMPLETE</span>
           <h1>MASTERPIECES<br /><b>&amp; MISCHIEF</b></h1>
           {sorted.map((player: any, index: number) => (
@@ -344,7 +375,7 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
               <strong>{player.score} pts</strong>
             </article>
           ))}
-          <button className="gold" onClick={() => { setSession(null); setRoom(null); setGame(null); }}>BACK TO DRAW &amp; GUESS</button>
+          <button className="gold" onClick={() => void leaveRoom()}>{session.spectating ? 'LEAVE SPECTATING' : 'BACK TO DRAW &amp; GUESS'}</button>
         </section>
       </main>
     );
@@ -358,10 +389,11 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
   return (
     <main className="dg-page dg-game-page">
       <header className="dg-header">
-        <button onClick={() => { setSession(null); setRoom(null); setGame(null); }}>← EXIT</button>
+        <button onClick={() => void leaveRoom()}>← EXIT</button>
         <b><span>✎</span> DRAW &amp; GUESS</b>
         <span>ROOM <strong>{session.gameId}</strong></span>
       </header>
+      <SpectatorList names={room.spectators} className="dg-spectator-list" />
 
       <section className="dg-game-layout">
         <div className="dg-main-column">
@@ -429,12 +461,12 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
             <div className="dg-board-heading"><span>THE SHARED DOODLE PAD</span><small>{isDrawer && game.status === 'playing' ? 'DRAW CLEARLY… OR DON’T 😉' : `${drawer?.name || 'ARTIST'} IS ON THE BRUSH`}</small></div>
             <DrawingCanvas
               strokes={game.strokes || []}
-              enabled={isDrawer && game.status === 'playing'}
+              enabled={!isSpectating && isDrawer && game.status === 'playing'}
               color={color}
               width={brushWidth}
               onStroke={sendStroke}
             />
-            {isDrawer && game.status === 'playing' && (
+            {!isSpectating && isDrawer && game.status === 'playing' && (
               <div className="dg-tools">
                 <div className="dg-colors" aria-label="Brush color">
                   {colors.map((option) => (
@@ -475,10 +507,17 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
           </div>
         </div>
 
-        <aside className="dg-chat-panel">
+        {!chatOpen && <button className="dg-chat-toggle" aria-expanded="false" onClick={() => setChatOpen(true)}>
+          CHAT <span>{game.messages?.length || 0}</span>
+        </button>}
+        <aside className={`dg-chat-panel${chatOpen ? ' dg-chat-open' : ' dg-chat-closed'}`}>
           <div className="dg-chat-header">
             <div><b>GUESS CHAT</b><small>Talk, tease, take a guess.</small></div>
-            <span>LIVE</span>
+            <div className="dg-chat-header-actions">
+              {isSpectating && <span>SPECTATING</span>}
+              <span>LIVE</span>
+              <button className="dg-chat-close" aria-label="Close chat" onClick={() => setChatOpen(false)}>×</button>
+            </div>
           </div>
           <div className="dg-chat-feed" aria-live="polite">
             {(game.messages || []).map((message: any) => (
@@ -491,22 +530,24 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
           </div>
           <div className="dg-quick-reactions" aria-label="Quick reactions">
             {quickReactions.map((reaction) => (
-              <button key={reaction} disabled={game.status !== 'playing' || isDrawer} onClick={() => void sendGuess(undefined, reaction)}>{reaction}</button>
+              <button key={reaction} disabled={!canChat} onClick={() => void sendGuess(undefined, reaction)}>{reaction}</button>
             ))}
           </div>
           <form className="dg-chat-form" onSubmit={(event) => void sendGuess(event)}>
             <input
               value={input}
               maxLength={100}
-              disabled={game.status !== 'playing' || isDrawer}
+              disabled={!canChat}
               onChange={(event) => setInput(event.target.value)}
-              placeholder={isDrawer ? 'Your word is secret—watch the guesses!' : canGuess ? 'Type your guess or a message…' : 'You got it! Cheer the drawer on…'}
+              placeholder={isSpectating ? 'Chat with the table…' : isDrawer ? 'Your word is secret—watch the guesses!' : canGuess ? 'Type your guess or a message…' : 'You got it! Cheer the drawer on…'}
               aria-label="Guess or chat message"
             />
-            <button className="gold" disabled={game.status !== 'playing' || isDrawer || !input.trim()}>SEND</button>
+            <button className="gold" disabled={!canChat || !input.trim()}>SEND</button>
           </form>
           <p className="dg-chat-note">
-            {isDrawer
+            {isSpectating
+              ? 'You are watching live. Messages do not count as guesses.'
+              : isDrawer
               ? 'Your word stays secret. Draw without letters or numbers.'
               : canGuess
                 ? 'Correct guesses turn green. Keep trying!'

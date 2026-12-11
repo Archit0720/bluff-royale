@@ -118,6 +118,86 @@ button:disabled {
   box-shadow: 0 24px 70px #0009;
 }
 
+.spectator-list {
+  position: relative;
+  z-index: 8;
+  display: inline-block;
+  color: #e7eee8;
+  font-size: 9px;
+  text-align: left;
+}
+
+.spectator-list > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid #728575;
+  border-radius: 7px;
+  background: #0c1711eF;
+  cursor: pointer;
+  font-weight: 850;
+  letter-spacing: .08em;
+  list-style: none;
+}
+
+.spectator-list > summary::-webkit-details-marker {
+  display: none;
+}
+
+.spectator-list > summary b {
+  color: #9de0ac;
+}
+
+.spectator-list > summary small {
+  color: #9eac9f;
+  font-size: 8px;
+}
+
+.spectator-list > div {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(230px, calc(100vw - 28px));
+  max-height: 230px;
+  overflow: auto;
+  padding: 11px;
+  border: 1px solid #728575;
+  border-radius: 7px;
+  background: #0a130ef5;
+  box-shadow: 0 12px 30px #0009;
+}
+
+.spectator-list > div strong {
+  color: #9de0ac;
+  font-size: 8px;
+  letter-spacing: .12em;
+}
+
+.spectator-list ul {
+  display: grid;
+  gap: 6px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spectator-list li,
+.spectator-list > div p {
+  margin: 0;
+  padding: 7px 8px;
+  border: 1px solid #ffffff18;
+  background: #ffffff08;
+  color: #e7eee8;
+  overflow-wrap: anywhere;
+}
+
+.spectator-list > div p {
+  margin-top: 8px;
+  color: #a9b5ad;
+}
+
 .friends-panel > h2 {
   margin: 8px 0 20px;
   font-size: clamp(28px, 7vw, 42px);

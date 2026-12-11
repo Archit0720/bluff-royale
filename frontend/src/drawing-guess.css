@@ -88,6 +88,27 @@
   box-shadow: 0 8px 24px #070d1580;
 }
 
+.dg-spectator-list {
+  display: block;
+  width: fit-content;
+  margin: 10px auto;
+}
+
+.dg-spectator-list > summary {
+  border-color: #66868a;
+  background: #142630ef;
+}
+
+.dg-spectator-list > summary b,
+.dg-spectator-list > div strong {
+  color: #83edc5;
+}
+
+.dg-spectator-list > div {
+  border-color: #66868a;
+  background: #142630f5;
+}
+
 .dg-entry > small,
 .dg-lobby > small {
   color: #9db1b8;
@@ -658,6 +679,8 @@
 }
 
 .dg-chat-panel {
+  position: sticky;
+  top: 12px;
   display: flex;
   flex-direction: column;
   min-height: 625px;
@@ -702,6 +725,17 @@
   font-size: 8px;
   font-weight: 900;
   letter-spacing: .1em;
+}
+
+.dg-chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dg-chat-close,
+.dg-chat-toggle {
+  display: none;
 }
 
 .dg-chat-feed {
@@ -976,6 +1010,7 @@
   .dg-chat-panel {
     min-height: 420px;
     max-height: min(560px, 70dvh);
+    position: static;
   }
 
   .dg-chat-feed {
@@ -984,6 +1019,78 @@
 
   .dg-canvas {
     height: clamp(280px, 45vh, 400px);
+  }
+
+  .dg-chat-toggle {
+    position: fixed;
+    z-index: 31;
+    right: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid #70d4b0;
+    border-radius: 24px;
+    background: #113d35;
+    color: #e3fff3;
+    box-shadow: 0 8px 24px #06111acc;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: .1em;
+  }
+
+  .dg-chat-toggle span {
+    color: #9de0c9;
+  }
+
+  .dg-chat-panel.dg-chat-closed {
+    display: none;
+  }
+
+  .dg-chat-panel.dg-chat-open {
+    position: fixed;
+    z-index: 30;
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    left: 10px;
+    display: flex;
+    width: auto;
+    min-height: 0;
+    height: min(58dvh, 430px);
+    max-height: none;
+    border-color: #83c9b5;
+    box-shadow: 0 14px 45px #06111ae8;
+  }
+
+  .dg-chat-panel.dg-chat-open .dg-chat-header {
+    padding: 10px 12px;
+  }
+
+  .dg-chat-panel.dg-chat-open .dg-chat-header-actions > span:first-child {
+    display: none;
+  }
+
+  .dg-chat-close {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid #687d81;
+    border-radius: 50%;
+    background: #142630;
+    color: #f5eee2;
+    font-size: 20px;
+  }
+
+  .dg-chat-panel.dg-chat-open .dg-chat-feed {
+    min-height: 0;
+    max-height: none;
+  }
+
+  .dg-chat-panel.dg-chat-open .dg-chat-note {
+    display: none;
   }
 }
 

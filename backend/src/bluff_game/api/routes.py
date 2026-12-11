@@ -148,16 +148,17 @@ async def emote(
 ):
     try:
         service = manager(request)
-        game_room = await service.get_for_user(gid, identity.user_id)
-        player = service.player_for_user(game_room, identity.user_id)
+        game_room, player = await service.get_for_room_user(gid, identity.user_id)
         if game_room.game is None:
             raise RuntimeError("The game has not started.")
         if game_room.paused:
             raise RuntimeError("The game is paused.")
         if game_room.game.status.value != "playing":
             raise RuntimeError("Emotes are only available during a game.")
+        profile = getattr(game_room, "spectators", {}).get(identity.user_id, {})
         event = {
-            "player_id": player.id,
+            "player_id": player.id if player else f"spectator:{identity.user_id}",
+            "player_name": player.name if player else profile.get("display_name", "Spectator"),
             "emote": body.emote,
             "created_at": time.time(),
         }
@@ -176,14 +177,15 @@ async def dialogue(
 ):
     try:
         service = manager(request)
-        game_room = await service.get_for_user(gid, identity.user_id)
-        player = service.player_for_user(game_room, identity.user_id)
+        game_room, player = await service.get_for_room_user(gid, identity.user_id)
         if game_room.game is None or game_room.game.status.value != "playing":
             raise RuntimeError("Dialogues are only available during a game.")
         if game_room.paused:
             raise RuntimeError("The game is paused.")
+        profile = getattr(game_room, "spectators", {}).get(identity.user_id, {})
         event = {
-            "player_id": player.id,
+            "player_id": player.id if player else f"spectator:{identity.user_id}",
+            "player_name": player.name if player else profile.get("display_name", "Spectator"),
             "kind": "dialogue" if body.dialogue is not None else "custom",
             **(
                 {"dialogue": body.dialogue}

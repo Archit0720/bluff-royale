@@ -198,12 +198,12 @@ async def emote(
     try:
         service = manager(request)
         room, player = await service.get_for_user(gid, identity.user_id)
-        if player is None or player.eliminated:
-            raise PermissionError("Spectators cannot send table reactions.")
         if room.status != "playing":
             raise RuntimeError("Reactions are available during a game.")
+        profile = room.spectators.get(identity.user_id, {})
         event = {
-            "player_id": player.id,
+            "player_id": player.id if player else f"spectator:{identity.user_id}",
+            "player_name": player.name if player else profile.get("display_name", "Spectator"),
             "emote": body.emote,
             "created_at": time.time(),
         }
@@ -223,12 +223,12 @@ async def dialogue(
     try:
         service = manager(request)
         room, player = await service.get_for_user(gid, identity.user_id)
-        if player is None or player.eliminated:
-            raise PermissionError("Spectators cannot send table talk.")
         if room.status != "playing":
             raise RuntimeError("Table talk is available during a game.")
+        profile = room.spectators.get(identity.user_id, {})
         event = {
-            "player_id": player.id,
+            "player_id": player.id if player else f"spectator:{identity.user_id}",
+            "player_name": player.name if player else profile.get("display_name", "Spectator"),
             "kind": "dialogue" if body.dialogue is not None else "custom",
             **(
                 {"dialogue": body.dialogue}

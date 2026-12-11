@@ -5,6 +5,7 @@ import GoogleSignIn from './GoogleSignIn';
 import FriendsHub from './FriendsHub';
 import RoyaleTable from './RoyaleTable';
 import RoomInvitePanel from './RoomInvitePanel';
+import SpectatorList from './SpectatorList';
 import TeenPatti from './TeenPatti';
 import DrawingGuess from './DrawingGuess';
 import { useRoyaleAudio } from './royale-audio';
@@ -276,7 +277,7 @@ function App() {
     if (newest.created_at <= latestReactionAt.current) return;
 
     latestReactionAt.current = newest.created_at;
-    const name = room?.players.find((player: any) => player.id === newest.player_id)?.name || 'Player';
+    const name = room?.players.find((player: any) => player.id === newest.player_id)?.name || newest.player_name || 'Player';
     const text = newest.kind === 'dialogue'
       ? dialogueOptions.find((option) => option.name === newest.dialogue)?.label
       : newest.kind === 'custom'
@@ -1044,10 +1045,7 @@ function App() {
               <div className="seat vacant" key={index}><div>+</div><b>OPEN SEAT</b><small>WAITING</small></div>
             ))}
           </div>
-          <div className="spectator-lobby" aria-live="polite">
-            <b>SPECTATOR LOBBY</b>
-            <span>{room?.spectators?.length ? room.spectators.join(' · ') : 'No spectators yet'}</span>
-          </div>
+          <SpectatorList names={room?.spectators} className="bluff-spectator-list" />
           {session.spectating ? (
             <p className="waiting-host" role="status">SPECTATING · WAITING FOR THE HOST TO START</p>
           ) : room?.is_host ? (
@@ -1073,6 +1071,7 @@ function App() {
           ) : null}
           {accountChip()}
           <section className="results">
+            <SpectatorList names={room?.spectators} className="bluff-spectator-list" />
             <span className="eyebrow">FINAL TABLE</span><h2>STANDINGS</h2>
             {game.finishing_order.map((id: string, index: number) => {
               const player = game.players.find((item: any) => item.id === id);
@@ -1137,6 +1136,7 @@ function App() {
             <button onClick={() => void run(() => game.paused ? api.resume(session.gameId, session.playerId) : api.pause(session.gameId, session.playerId))}>{game.paused ? '▶ RESUME' : 'Ⅱ PAUSE'}</button>
           )}
         </header>
+        <SpectatorList names={room?.spectators} className="bluff-spectator-list" />
         <RoyaleTable game={game} playerId={session.playerId} motion={motion} />
         {!session.spectating && <RoomInvitePanel gameType="bluff" roomCode={session.gameId} />}
         {tableAnnouncement && (
@@ -1182,7 +1182,7 @@ function App() {
             {game.available_actions.includes('skip') && <button className="skip" disabled={game.paused} onClick={() => void run(() => api.skip(session.gameId, session.playerId))}>SKIP</button>}
             {game.available_actions.includes('close_round') && <button className="skip" disabled={game.paused} onClick={() => void run(() => api.closeRound(session.gameId, session.playerId))}>CLOSE ROUND</button>}
           </div>}
-          {!session.spectating && <div className="emote-bar" aria-label="Send an emote">
+          <div className="emote-bar" aria-label="Send an emote">
             {emoteOptions.map((option) => (
               <button
                 key={option.name}
@@ -1195,7 +1195,7 @@ function App() {
                 {option.symbol}
               </button>
             ))}
-          </div>}
+          </div>
           <section className="table-chat" aria-label="Table chat and reactions">
             <div className="table-chat-heading"><b>TABLE CHAT</b><span>LAST FIVE</span></div>
             <div className="table-chat-feed" aria-live="polite" aria-relevant="additions text">
@@ -1209,20 +1209,20 @@ function App() {
                       : emoteOptions.find((option) => option.name === item.emote)?.symbol;
                 return (
                   <div key={`${item.player_id}-${item.created_at}`} className="table-chat-message">
-                    <b>{game.players.find((player: any) => player.id === item.player_id)?.name || 'Player'}</b>
+                    <b>{game.players.find((player: any) => player.id === item.player_id)?.name || item.player_name || 'Player'}</b>
                     <span>{text || 'Reacted'}</span>
                   </div>
                 );
               }) : <p className="table-chat-empty">No recent messages or reactions.</p>}
             </div>
-            {!session.spectating && <div className="social-shortcuts">
+            <div className="social-shortcuts">
               <button
                 type="button"
                 aria-expanded={socialPanel}
                 onClick={() => setSocialPanel((current) => !current)}
               >{socialPanel ? '− HIDE TABLE TALK' : '▤ TABLE TALK'}</button>
-            </div>}
-            {!session.spectating && socialPanel && (
+            </div>
+            {socialPanel && (
               <div className="dialogue-bar" aria-label="Send table talk">
                 <div className="dialogue-presets">
                   {dialogueOptions.map((option) => (

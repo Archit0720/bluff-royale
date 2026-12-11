@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { api, ApiError } from './api';
 import type { UiSound } from './royale-audio';
 import RoomInvitePanel from './RoomInvitePanel';
+import SpectatorList from './SpectatorList';
 import './teen-patti.css';
 
 type Props = {
@@ -48,79 +49,15 @@ function ShowdownReveal({ result, onClose }: { result: any; onClose: () => void 
         <span className="eyebrow">{result.kind === 'final' ? 'FINAL SHOWDOWN' : result.kind === 'side' ? 'SIDE SHOW' : 'SHOW REQUEST'}</span>
         <h2 id="tp-show-title">{result.kind === 'declined' ? 'SHOW DECLINED' : `${result.players?.find((player: any) => player.id === result.winner_id)?.name || 'PLAYER'} WINS`}</h2>
         {result.players?.map((player: any) => (
-          <article className={`tp-show-player${player.id === result.winner_id ? ' tp-show-winner' : ''}`} key={player.id}>
+          <article className={`tp-show-player${player.id === result.winner_id ? ' tp-show-winner' : ''}${player.id === result.loser_id ? ' tp-show-loser' : ''}`} key={player.id}>
             <b>{player.name}</b>
+            {result.winner_id && <strong>{player.id === result.winner_id ? 'WINNER' : 'LOST SHOWDOWN'}</strong>}
             <span className="tp-show-cards">{cards(player.cards)}</span>
             <small>{player.hand}</small>
           </article>
         ))}
         <p>{result.reason}</p>
         <button className="gold" onClick={onClose}>BACK TO TABLE</button>
-      </section>
-    </div>
-  );
-}
-
-function HandLeaderboard({
-  standings,
-  handNumber,
-  completedAt,
-  showResult,
-  matchFinished,
-}: {
-  standings: any[];
-  handNumber: number;
-  completedAt: number | null;
-  showResult: any;
-  matchFinished: boolean;
-}) {
-  const [secondsLeft, setSecondsLeft] = useState(4);
-
-  useEffect(() => {
-    if (!completedAt) return;
-    const update = () => {
-      setSecondsLeft(Math.max(0, 4 - (Date.now() / 1000 - completedAt)));
-    };
-    update();
-    const timer = window.setInterval(update, 100);
-    return () => window.clearInterval(timer);
-  }, [completedAt]);
-
-  if (!completedAt || secondsLeft <= 0) return null;
-
-  return (
-    <div className="tp-leaderboard-overlay" role="dialog" aria-modal="true" aria-labelledby="tp-leaderboard-title">
-      <section className="tp-leaderboard">
-        <span className="eyebrow">HAND {handNumber} COMPLETE</span>
-        <h2 id="tp-leaderboard-title">TABLE LEADERBOARD</h2>
-        {showResult?.kind === 'final' && (
-          <div className="tp-leaderboard-show">
-            <b>FINAL SHOWDOWN</b>
-            <p>{showResult.reason}</p>
-            {showResult.players?.map((player: any) => (
-              <small key={player.id}>
-                {player.name}: {player.cards.map((card: string) => `${card.slice(0, -1)}${suits[card.slice(-1)]}`).join(' · ')}
-              </small>
-            ))}
-          </div>
-        )}
-        <div className="tp-leaderboard-list">
-          {standings.map((player, index) => (
-            <article key={player.id} className={index === 0 ? 'tp-leaderboard-first' : ''}>
-              <b><span>{index + 1}</span>{player.name}</b>
-              <small>{player.coins} coins · {player.contributed} in pot</small>
-              <strong className={player.net >= 0 ? 'tp-positive' : 'tp-negative'}>
-                {player.net > 0 ? '+' : ''}{player.net}
-              </strong>
-            </article>
-          ))}
-        </div>
-        <div className="tp-leaderboard-timer" aria-label={`${Math.ceil(secondsLeft)} seconds until next hand`}>
-          <span style={{ width: `${(secondsLeft / 4) * 100}%` }} />
-        </div>
-        <small className="tp-leaderboard-next">
-          {matchFinished ? 'FINAL STANDINGS IN' : 'NEXT HAND IN'} {Math.ceil(secondsLeft)}…
-        </small>
       </section>
     </div>
   );
@@ -171,7 +108,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
     const key = `${newest.player_id}-${newest.created_at}`;
     if (lastEmoteKey.current === key) return;
     lastEmoteKey.current = key;
-    const author = room?.players?.find((player: any) => player.id === newest.player_id)?.name || 'Player';
+    const author = room?.players?.find((player: any) => player.id === newest.player_id)?.name || newest.player_name || 'Player';
     const text = newest.kind === 'custom'
       ? newest.custom_text
       : newest.kind === 'dialogue'
@@ -192,6 +129,12 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
     const timer = window.setTimeout(() => setShowReveal(null), 12000);
     return () => window.clearTimeout(timer);
   }, [game?.show_result?.id]);
+
+  useEffect(() => {
+    if (game?.status === 'playing' && !game.show_result) {
+      setShowReveal(null);
+    }
+  }, [game?.status, game?.hands_played, game?.show_result?.id]);
 
   useEffect(() => {
     if (game?.status !== 'playing') {
@@ -343,6 +286,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
           <h2>{session.gameId}</h2>
           <p>Share this room code with your players.</p>
           {!room.is_spectator && <RoomInvitePanel gameType="teen_patti" roomCode={session.gameId} />}
+          <SpectatorList names={room.spectators} className="tp-spectator-list" />
           {room.is_spectator && <p className="waiting-host">SPECTATING · PLAYERS’ HANDS STAY PRIVATE</p>}
           <div className="tp-lobby-seats">
             {room.players.map((player: any) => (
@@ -389,65 +333,45 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
     );
   }
 
-  if (game?.status === 'finished') {
-    const matchFinished = room.status === 'finished';
-    const results = matchFinished ? game.match_standings : game.players;
+  if (game?.status === 'finished' && room.status === 'finished') {
+    const results = game.match_standings || [];
     return (
       <main className="page casino tp-page">
+        <ShowdownReveal result={showReveal} onClose={() => setShowReveal(null)} />
         <section className="tp-results">
-          <HandLeaderboard
-            standings={game.match_standings || []}
-            handNumber={room.hands_played}
-            completedAt={room.hand_completed_at}
-            showResult={game.show_result}
-            matchFinished={matchFinished}
-          />
-          <span className="eyebrow">{matchFinished ? 'MATCH COMPLETE' : `HAND ${room.hands_played} OF ${room.hands_limit} COMPLETE · POT ${game.pot} COINS`}</span>
-          <h2>{matchFinished
-            ? `${results[0]?.name || 'NO'} WINS`
-            : `${game.players.find((player: any) => player.id === game.winner_id)?.name} WINS`}</h2>
+          <SpectatorList names={room.spectators} className="tp-spectator-list" />
+          <span className="eyebrow">MATCH COMPLETE · {room.hands_played} HANDS</span>
+          <h2>{`${results[0]?.name || 'NO'} WINS`}</h2>
           {results.map((player: any, index: number) => (
             <article key={player.id} className={index === 0 ? 'tp-winner' : ''}>
               <div>
-                <b>{matchFinished ? `${index + 1}. ` : ''}{player.name}</b>
-                <small>{matchFinished
-                  ? `${player.coins} coins left · ${player.top_ups} top-ups (${player.top_up_coins} coins) · ${player.contributed} staked · ${player.payout} won`
-                  : `${player.top_ups} top-ups used this match · ${player.contributed} staked this hand · ${player.payout} won · ${player.lost} lost`}</small>
-                {player.cards && <span className="tp-result-cards">{player.cards.map((card: string) => `${card.slice(0, -1)}${suits[card.slice(-1)]}`).join(' · ')}</span>}
+                <b>{index + 1}. {player.name}</b>
+                <small>{player.coins} coins left · {player.top_ups} top-ups · {player.contributed} staked · {player.payout} won</small>
               </div>
               <strong className={player.net >= 0 ? 'tp-positive' : 'tp-negative'}>{player.net > 0 ? '+' : ''}{player.net}</strong>
             </article>
           ))}
-          {matchFinished ? (
+          <p>Standings rank gameplay net. Free top-ups are tracked separately and have no cash value.</p>
+          {room.is_host && (
             <>
-              <p>{room.hands_played} hands played. Standings rank gameplay net; free top-ups are tracked separately and have no cash value.</p>
-              {room.is_host && (
-                <>
-                  <label className="tp-match-length">REMATCH LENGTH
-                    <select value={selectedHands} disabled={busy} onChange={(event) => setSelectedHands(Number(event.target.value) as 3 | 5 | 10)}>
-                      <option value={3}>3 HANDS</option>
-                      <option value={5}>5 HANDS</option>
-                      <option value={10}>10 HANDS</option>
-                    </select>
-                  </label>
-                  <button className="gold" disabled={busy} onClick={() => void run(() => api.teenPattiRematch(session.gameId, selectedHands))}>START REMATCH</button>
-                </>
-              )}
-              <button className="dark" onClick={() => void leaveRoom()}>BACK TO TEEN PATTI</button>
-            </>
-          ) : (
-            <>
-              {room.is_eliminated && <p>You cannot afford the next boot. You are out of this match but can keep spectating.</p>}
-              <p>The next hand will start automatically after the leaderboard.</p>
-              <button className="dark" onClick={() => void leaveRoom()}>LEAVE TABLE</button>
+              <label className="tp-match-length">REMATCH LENGTH
+                <select value={selectedHands} disabled={busy} onChange={(event) => setSelectedHands(Number(event.target.value) as 3 | 5 | 10)}>
+                  <option value={3}>3 HANDS</option>
+                  <option value={5}>5 HANDS</option>
+                  <option value={10}>10 HANDS</option>
+                </select>
+              </label>
+              <button className="gold" disabled={busy} onClick={() => void run(() => api.teenPattiRematch(session.gameId, selectedHands))}>START REMATCH</button>
             </>
           )}
+          <button className="dark" onClick={() => void leaveRoom()}>{session.spectating ? 'LEAVE SPECTATING' : 'BACK TO TEEN PATTI'}</button>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>
     );
   }
 
+  const handComplete = game?.status === 'finished';
   const isTurn = game?.current_player_id === session.playerId;
   const ownPlayer = game?.players.find((player: any) => player.id === session.playerId);
   const isSpectating = room.is_spectator || room.is_eliminated || session.spectating;
@@ -479,6 +403,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
         <b>♛ TEEN PATTI</b>
         <span>ROOM <strong>{session.gameId}</strong></span>
       </header>
+      <SpectatorList names={room.spectators} className="tp-spectator-list" />
       <ShowdownReveal result={showReveal} onClose={() => setShowReveal(null)} />
       <section className="tp-table-wrap">
         <div className={`tp-table${dealing ? ' tp-dealing' : ''}`}>
@@ -494,7 +419,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
               aria-hidden="true"
             />
           ))}
-          <div className="tp-table-mark"><small>HAND {room.hands_played + 1} OF {room.hands_limit} · THE POT</small><b>{game?.pot ?? 0}</b><span>COINS</span></div>
+          <div className="tp-table-mark"><small>HAND {room.hands_played + (handComplete ? 0 : 1)} OF {room.hands_limit} · THE POT</small><b>{game?.pot ?? 0}</b><span>COINS</span></div>
           <div className="tp-stake">CURRENT CHAAL · {game.current_stake} SEEN / {Math.ceil(game.current_stake / 2)} BLIND</div>
           <div className="tp-seats">
             {tablePlayers.map((player: any, index: number) => {
@@ -527,6 +452,33 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
           </div>
         </div>
       </section>
+      {handComplete && (
+        <section className="tp-hand-result" aria-live="polite">
+          <span className="eyebrow">HAND {room.hands_played} COMPLETE</span>
+          <div className="tp-hand-winner">
+            <span aria-hidden="true">♛</span>
+            <div>
+              <small>HAND WINNER</small>
+              <h2>{game.players.find((player: any) => player.id === game.winner_id)?.name || 'Winner'}</h2>
+              <p>Collected {game.pot} coins from the pot</p>
+            </div>
+          </div>
+          <div className="tp-hand-outcomes" aria-label="Hand results">
+            {game.players.map((player: any) => {
+              const won = player.id === game.winner_id;
+              return (
+                <article className={won ? 'tp-hand-outcome-winner' : 'tp-hand-outcome-loser'} key={player.id}>
+                  <b>{won ? 'WON' : 'LOST'} · {player.name}</b>
+                  <strong className={player.net >= 0 ? 'tp-positive' : 'tp-negative'}>{player.net > 0 ? '+' : ''}{player.net}</strong>
+                </article>
+              );
+            })}
+          </div>
+          {room.is_host
+            ? <button className="gold" disabled={busy} onClick={() => void run(() => api.teenPattiNextHand(session.gameId))}>DEAL NEXT HAND</button>
+            : <p className="tp-next-hand-wait">Waiting for the host to deal the next hand.</p>}
+        </section>
+      )}
       <section className="tp-control-panel">
         {!isSpectating && <RoomInvitePanel gameType="teen_patti" roomCode={session.gameId} />}
         <div className="tp-turn-label">{incomingShow
@@ -540,8 +492,29 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
           {!isSpectating && <span>YOUR BALANCE <b>{ownPlayer?.coins ?? 0}</b></span>}
           {!isSpectating && <span>TOP-UPS LEFT <b>{ownPlayer?.top_ups_left ?? 0} × 20</b></span>}
           {!isSpectating && <span>BLIND PLAYS LEFT <b>{Math.max(0, 2 - (ownPlayer?.blind_plays || 0))}</b></span>}
-          <span>HAND {room.hands_played + 1} / {room.hands_limit}</span>
+          <span>HAND {room.hands_played + (handComplete ? 0 : 1)} / {room.hands_limit}</span>
+          {!!room.spectators?.length && <span>{room.spectators.length} WATCHING</span>}
         </div>
+        <details className="tp-score-dropdown">
+          <summary>TABLE SCORES <span>{room.hands_played} / {room.hands_limit} HANDS</span></summary>
+          <div className="tp-score-content">
+            <h3>MATCH STANDINGS</h3>
+            {(game.match_standings || []).map((player: any, index: number) => (
+              <article key={player.id} className={index === 0 ? 'tp-score-leader' : ''}>
+                <b><span>{index + 1}</span>{player.name}</b>
+                <small>{player.coins} coins · {player.contributed} staked · {player.payout} won</small>
+                <strong className={player.net >= 0 ? 'tp-positive' : 'tp-negative'}>{player.net > 0 ? '+' : ''}{player.net}</strong>
+              </article>
+            ))}
+            <h3>HAND HISTORY</h3>
+            {(room.hand_results || []).length ? [...room.hand_results].reverse().map((hand: any) => (
+              <article className="tp-score-hand" key={hand.hand_number}>
+                <b>HAND {hand.hand_number}</b>
+                <small>{hand.players.map((player: any) => `${player.name} ${player.net > 0 ? '+' : ''}${player.net}`).join(' · ')}</small>
+              </article>
+            )) : <small>No completed hands yet.</small>}
+          </div>
+        </details>
         {!isSpectating && !game.your_seen && game.available_actions.includes('see') && (
           <button className="tp-action-see tp-reveal-anytime" disabled={busy} onClick={() => void act('see')}>
             REVEAL MY CARDS ANYTIME
@@ -577,14 +550,14 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
           </details>
         )}
         {error && <div className="err" role="alert">{error}</div>}
-        {!isSpectating && <div className="tp-emotes" aria-label="Send a table reaction">
+        <div className="tp-emotes" aria-label="Send a table reaction">
           {emotes.map(([key, symbol]) => <button key={key} aria-label={`Send ${key}`} disabled={busy} onClick={() => void sendEmote(key)}>{symbol}</button>)}
-        </div>}
+        </div>
         <section className="tp-chat">
           <div className="tp-chat-heading"><b>TABLE CHAT</b><span>LAST FIVE</span></div>
           <div className="tp-chat-feed" aria-live="polite">
             {recent.length ? recent.map((item: any) => {
-              const author = room.players.find((player: any) => player.id === item.player_id)?.name || 'Player';
+              const author = room.players.find((player: any) => player.id === item.player_id)?.name || item.player_name || 'Player';
               const text = item.kind === 'custom' ? item.custom_text
                 : item.kind === 'dialogue' ? tableTalk.find(([key]) => key === item.dialogue)?.[1]
                   : item.kind === 'system' ? 'LEFT THE TABLE'
@@ -592,8 +565,8 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
               return <div key={`${item.player_id}-${item.created_at}`}><b>{author}</b><span>{text || 'Reacted'}</span></div>;
             }) : <small>No recent messages or reactions.</small>}
           </div>
-          {!isSpectating && <button className="tp-chat-toggle" aria-expanded={socialOpen} onClick={() => setSocialOpen((open) => !open)}>{socialOpen ? '− HIDE TABLE TALK' : '▤ TABLE TALK'}</button>}
-          {socialOpen && !isSpectating && (
+          <button className="tp-chat-toggle" aria-expanded={socialOpen} onClick={() => setSocialOpen((open) => !open)}>{socialOpen ? '− HIDE TABLE TALK' : '▤ TABLE TALK'}</button>
+          {socialOpen && (
             <div className="tp-talk-options">
               <div>{tableTalk.map(([key, line]) => <button key={key} disabled={busy} onClick={() => void sendDialogue({ dialogue: key })}>{line}</button>)}</div>
               <form onSubmit={(event) => { event.preventDefault(); if (customText.trim()) void sendDialogue({ custom_text: customText.trim() }); }}>

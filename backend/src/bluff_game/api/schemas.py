@@ -34,6 +34,18 @@ class DrawingGuessRequest(StrictRequest):
         return value
 
 
+class DrawingChatRequest(StrictRequest):
+    text: str = Field(min_length=1, max_length=100)
+
+    @field_validator("text")
+    @classmethod
+    def normalize_text(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Enter a chat message.")
+        return value
+
+
 class DrawingWordChoiceRequest(StrictRequest):
     word: str = Field(min_length=1, max_length=80)
 

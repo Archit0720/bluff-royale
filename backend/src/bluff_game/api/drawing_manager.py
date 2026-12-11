@@ -47,6 +47,7 @@ class DrawingRoom:
     round_results: list[dict] = field(default_factory=list)
     started_at: float | None = None
     history_saved: bool = False
+    spectators: dict[str, dict] = field(default_factory=dict)
 
 
 class DrawingManager:
@@ -62,6 +63,8 @@ class DrawingManager:
         room = await self.store.get(self._key(room_id))
         if room is None:
             raise KeyError("Drawing & Guess room not found.")
+        if not hasattr(room, "spectators"):
+            room.spectators = {}
         return room
 
     async def save(self, room):
@@ -103,7 +106,7 @@ class DrawingManager:
         ):
             self._advance(room)
 
-    async def _get_for_user(self, room_id, user_id):
+    async def _get_for_room_user(self, room_id, user_id):
         key = self._key(room_id)
         async with self.store.room_lock(key):
             room = await self.get(room_id)
@@ -111,8 +114,17 @@ class DrawingManager:
             self._tick(room)
             if before != (room.status, room.drawer_index):
                 await self.save(room)
+        if user_id in room.spectators:
+            await self.store.touch_presence(key, f"spectator:{user_id}")
+            return room, None
         player = self.player_for_user(room, user_id)
         await self.store.touch_presence(key, player.id)
+        return room, player
+
+    async def _get_for_user(self, room_id, user_id):
+        room, player = await self._get_for_room_user(room_id, user_id)
+        if player is None:
+            raise PermissionError("Spectators cannot take part in the drawing game.")
         return room, player
 
     async def get_for_user(self, room_id, user_id):
@@ -149,6 +161,8 @@ class DrawingManager:
                 raise ValueError("You already have a seat in this room.")
             if any(player.name.casefold() == name.casefold() for player in room.players):
                 raise ValueError("Name already used.")
+            if user_id in room.spectators:
+                raise ValueError("Leave spectator mode before joining as a player.")
             player = DrawingPlayer(secrets.token_urlsafe(12), name)
             room.players.append(player)
             room.seat_users[player.id] = user_id
@@ -257,7 +271,7 @@ class DrawingManager:
         self._start_turn(room)
 
     async def state(self, room_id, user_id):
-        room, player = await self._get_for_user(room_id, user_id)
+        room, player = await self._get_for_room_user(room_id, user_id)
         drawer_id = (
             room.drawer_order[room.drawer_index]
             if room.drawer_order and room.drawer_index < len(room.drawer_order)
@@ -290,13 +304,20 @@ class DrawingManager:
             "game_id": room.id,
             "status": room.status,
             "is_host": room.creator_id == user_id,
-            "player_id": player.id,
+            "is_spectator": player is None,
+            "player_id": player.id if player else None,
             "drawer_id": drawer_id,
-            "is_drawer": player.id == drawer_id,
-            "word": room.word if player.id == drawer_id and room.status == "playing" else None,
+            "is_drawer": player is not None and player.id == drawer_id,
+            "word": (
+                room.word
+                if player is not None
+                and player.id == drawer_id
+                and room.status == "playing"
+                else None
+            ),
             "word_choices": (
                 [choice["word"] for choice in room.word_choices]
-                if player.id == drawer_id and room.status == "choosing"
+                if player is not None and player.id == drawer_id and room.status == "choosing"
                 else []
             ),
             "selection_time_left": (
@@ -334,7 +355,7 @@ class DrawingManager:
             "messages": room.messages[-50:],
             "round_result": current_result,
             "ratings": room.ratings,
-            "my_rating": room.ratings.get(player.id),
+            "my_rating": room.ratings.get(player.id) if player else None,
             "rounds_played": len(room.round_results),
             "rounds_total": len(room.drawer_order),
         }
@@ -429,6 +450,60 @@ class DrawingManager:
             await self.save(room)
             return correct
 
+    async def chat(self, room_id, user_id, text):
+        key = self._key(room_id)
+        async with self.store.room_lock(key):
+            room = await self.get(room_id)
+            self._tick(room)
+            if room.status not in ("choosing", "playing", "rating"):
+                raise RuntimeError("Chat is available while a game is in progress.")
+            player_id = next(
+                (pid for pid, uid in room.seat_users.items() if uid == user_id),
+                None,
+            )
+            if player_id is not None:
+                player = self.player_for_user(room, user_id)
+                player_name = player.name
+            elif user_id in room.spectators:
+                profile = room.spectators[user_id]
+                player_id = f"spectator:{user_id}"
+                player_name = profile.get("display_name") or "Spectator"
+            else:
+                raise PermissionError("You are not a member of this drawing room.")
+            message = text.strip()[:100]
+            if not message:
+                raise ValueError("Enter a chat message.")
+            room.messages.append({
+                "id": secrets.token_urlsafe(8),
+                "type": "chat",
+                "player_id": player_id,
+                "player_name": player_name,
+                "text": message,
+                "created_at": time.time(),
+            })
+            room.messages = room.messages[-50:]
+            await self.save(room)
+
+    async def spectate(self, room_id, user_id, profile=None):
+        key = self._key(room_id)
+        async with self.store.room_lock(key):
+            room = await self.get(room_id)
+            if user_id in room.seat_users.values():
+                raise ValueError("You already have a player seat in this room.")
+            room.spectators[user_id] = profile or {}
+            await self.save(room)
+            await self.store.touch_presence(key, f"spectator:{user_id}")
+            return room
+
+    async def remove_spectator(self, room_id, user_id):
+        key = self._key(room_id)
+        async with self.store.room_lock(key):
+            room = await self.get(room_id)
+            if room.spectators.pop(user_id, None) is None:
+                raise PermissionError("You are not spectating this room.")
+            await self.store.mark_left(key, f"spectator:{user_id}")
+            await self.save(room)
+
     async def rate(self, room_id, user_id, value):
         key = self._key(room_id)
         async with self.store.room_lock(key):
@@ -455,16 +530,16 @@ class DrawingManager:
             await self.save(room)
 
     async def public_room(self, room, user_id):
-        player = self.player_for_user(room, user_id)
+        room, player = await self._get_for_room_user(room.id, user_id)
         key = self._key(room.id)
         presence = await self.store.room_presence(key)
-        await self.store.touch_presence(key, player.id)
         return {
             "game_id": room.id,
             "game_type": "drawing_guess",
             "status": room.status,
             "is_host": room.creator_id == user_id,
-            "player_id": player.id,
+            "is_spectator": player is None,
+            "player_id": player.id if player else None,
             "players": [
                 {
                     "id": item.id,
@@ -473,6 +548,11 @@ class DrawingManager:
                     "presence": presence.get(item.id, "online"),
                 }
                 for item in room.players
+            ],
+            "spectators": [
+                profile.get("display_name") or "Spectator"
+                for spectator_id, profile in room.spectators.items()
+                if presence.get(f"spectator:{spectator_id}") == "online"
             ],
         }
 

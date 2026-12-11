@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Request
 from .auth_routes import current_identity
 from .routes import fail
 from .schemas import (
+    DrawingChatRequest,
     DrawingGuessRequest,
     DrawingRatingRequest,
     DrawingStrokeRequest,
@@ -61,6 +62,37 @@ async def join_room(
         raise fail(error) from error
 
 
+@router.post("/{gid}/spectate")
+async def spectate_room(
+    gid: str,
+    request: Request,
+    identity=Depends(current_identity),
+):
+    try:
+        profile = request.app.state.auth.profile(identity.user_id) or {}
+        room = await manager(request).spectate(
+            gid,
+            identity.user_id,
+            profile,
+        )
+        return {"game_id": room.id, "status": room.status, "spectating": True}
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
+@router.post("/{gid}/spectate/leave")
+async def leave_spectating(
+    gid: str,
+    request: Request,
+    identity=Depends(current_identity),
+):
+    try:
+        await manager(request).remove_spectator(gid, identity.user_id)
+        return {"left": True}
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
 @router.get("/{gid}")
 async def get_room(
     gid: str,
@@ -69,7 +101,7 @@ async def get_room(
 ):
     try:
         service = manager(request)
-        room, _ = await service.get_for_user(gid, identity.user_id)
+        room = await service.get(gid)
         return await service.public_room(room, identity.user_id)
     except (KeyError, PermissionError, ValueError, RuntimeError) as error:
         raise fail(error) from error
@@ -164,6 +196,20 @@ async def send_guess(
             body.guess,
         )
         return {"correct": correct}
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
+@router.post("/{gid}/chat")
+async def send_chat(
+    gid: str,
+    body: DrawingChatRequest,
+    request: Request,
+    identity=Depends(current_identity),
+):
+    try:
+        await manager(request).chat(gid, identity.user_id, body.text)
+        return {"sent": True}
     except (KeyError, PermissionError, ValueError, RuntimeError) as error:
         raise fail(error) from error
 

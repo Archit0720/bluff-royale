@@ -502,6 +502,22 @@ def test_spectator_can_watch_waiting_and_started_room_without_a_hand(
     assert "your_hand" not in public_state.json()
     assert public_state.json()["available_actions"] == []
     assert public_state.json()["spectating"] is True
+    assert spectator.post(
+        f"/games/{game_id}/emote",
+        json={"emote": "clap"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    assert spectator.post(
+        f"/games/{game_id}/dialogue",
+        json={"custom_text": "Watching the table"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    spectator_messages = host.get(f"/games/{game_id}").json()["recent_emotes"]
+    assert any(
+        item.get("player_name") == "Player"
+        and item.get("custom_text") == "Watching the table"
+        for item in spectator_messages
+    )
 
     assert spectator.post(
         f"/games/{game_id}/spectate/leave",
@@ -902,6 +918,29 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
     ).json()
     assert spectator_state["your_hand"] is None
     assert spectator_state["available_actions"] == []
+    assert stranger.post(
+        f"/teen-patti/rooms/{game_id}/emote",
+        json={"emote": "clap"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    assert stranger.post(
+        f"/teen-patti/rooms/{game_id}/dialogue",
+        json={"custom_text": "Watching the hand"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    tp_spectator_state = stranger.get(
+        f"/teen-patti/rooms/{game_id}/state"
+    ).json()
+    assert any(
+        item.get("player_name") == "Player"
+        and item.get("custom_text") == "Watching the hand"
+        for item in tp_spectator_state["recent_emotes"]
+    )
+    assert stranger.post(
+        f"/teen-patti/rooms/{game_id}/action",
+        json={"action": "fold"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 403
 
     before_see = host.get(f"/teen-patti/rooms/{game_id}/state").json()
     assert before_see["your_hand"] is None
@@ -936,20 +975,26 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
         json={"action": "fold"},
         headers={"Origin": ORIGIN},
     ).status_code == 200
-    for _ in range(2):
+    for hand_number in range(2):
         assert host.get(f"/teen-patti/rooms/{game_id}").json()["status"] == (
             "hand_complete"
         )
-        host.app.state.teen_patti_manager.store.data[
-            room_key
-        ].hand_completed_at = time.time() - 5
+        next_hand_state = host.get(
+            f"/teen-patti/rooms/{game_id}/state"
+        ).json()
+        assert next_hand_state["status"] == "finished"
+        assert next_hand_state["hands_played"] == hand_number + 1
+        assert host.post(
+            f"/teen-patti/rooms/{game_id}/next-hand",
+            headers={"Origin": ORIGIN},
+        ).status_code == 200
         next_hand_state = host.get(
             f"/teen-patti/rooms/{game_id}/state"
         ).json()
         assert next_hand_state["status"] == "playing"
         game = host.app.state.teen_patti_manager.store.data[room_key].game
         game.current_player_index = 0
-        assert next_hand_state["hands_played"] == _ + 1
+        assert next_hand_state["hands_played"] == hand_number + 1
         assert next(
             player for player in next_hand_state["players"]
             if player["id"] == created.json()["player_id"]
@@ -1044,11 +1089,9 @@ def test_teen_patti_eliminated_player_can_only_spectate(
     assert out_state["your_hand"] is None
     assert out_state["available_actions"] == []
 
-    host.app.state.teen_patti_manager.store.data[
-        room_key
-    ].hand_completed_at = time.time() - 5
     watched_state = host.get(f"/teen-patti/rooms/{game_id}/state").json()
-    assert watched_state["status"] == "playing"
+    assert watched_state["status"] == "finished"
+    assert watched_state["hands_played"] == 1
     assert watched_state["is_spectator"] is True
     assert watched_state["your_hand"] is None
     assert watched_state["available_actions"] == []
@@ -1059,8 +1102,10 @@ def test_drawing_guess_rooms_cover_word_privacy_rounds_ratings_and_history(
 ):
     host, history = build_client(tmp_path / "drawing-guess.sqlite", monkeypatch)
     guest = TestClient(host.app)
+    spectator = TestClient(host.app)
     sign_in(host, "drawing-host", "drawing-host@example.test")
     sign_in(guest, "drawing-guest", "drawing-guest@example.test")
+    sign_in(spectator, "drawing-spectator", "drawing-spectator@example.test")
 
     assert len(PROMPTS) >= 1000
     assert len(set(PROMPTS)) == len(PROMPTS)
@@ -1083,6 +1128,13 @@ def test_drawing_guess_rooms_cover_word_privacy_rounds_ratings_and_history(
         headers={"Origin": ORIGIN},
     )
     assert joined.status_code == 200
+    assert spectator.post(
+        f"/drawing-guess/rooms/{room_id}/spectate",
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    spectator_room = spectator.get(f"/drawing-guess/rooms/{room_id}").json()
+    assert spectator_room["is_spectator"] is True
+    assert len(spectator_room["spectators"]) == 1
     assert host.post(
         f"/drawing-guess/rooms/{room_id}/start",
         headers={"Origin": ORIGIN},
@@ -1108,6 +1160,32 @@ def test_drawing_guess_rooms_cover_word_privacy_rounds_ratings_and_history(
     assert drawer_state["word"] is None
     assert guesser_state["word"] is None
     assert guesser_state["hint"] is None
+    spectator_state = spectator.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()
+    assert spectator_state["is_spectator"] is True
+    assert spectator_state["is_drawer"] is False
+    assert spectator_state["word"] is None
+    assert spectator_state["word_choices"] == []
+    assert spectator.post(
+        f"/drawing-guess/rooms/{room_id}/chat",
+        json={"text": "Watching the sketch"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    spectator_state = spectator.get(
+        f"/drawing-guess/rooms/{room_id}/state"
+    ).json()
+    assert any(
+        message["type"] == "chat"
+        and message["player_name"] == "Player"
+        and message["text"] == "Watching the sketch"
+        for message in spectator_state["messages"]
+    )
+    assert spectator.post(
+        f"/drawing-guess/rooms/{room_id}/guess",
+        json={"guess": "spoiler attempt"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 403
 
     chosen_word = drawer_state["word_choices"][0]
     denied_choice = guesser_client.post(

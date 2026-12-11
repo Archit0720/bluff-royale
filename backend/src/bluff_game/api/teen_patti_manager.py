@@ -12,7 +12,6 @@ from ..teen_patti import (
 )
 
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-HAND_LEADERBOARD_SECONDS = 4
 
 
 @dataclass
@@ -77,16 +76,7 @@ class TeenPattiManager:
 
     async def get_for_user(self, room_id, user_id):
         key = self._key(room_id)
-        async with self.store.room_lock(key):
-            room = await self.get(room_id)
-            if (
-                room.hand_completed_at is not None
-                and not room.match_finished
-                and time.time() - room.hand_completed_at
-                >= HAND_LEADERBOARD_SECONDS
-            ):
-                self._advance_after_hand(room)
-                await self.save(room)
+        room = await self.get(room_id)
         if user_id in room.spectators:
             await self.store.touch_presence(
                 key,
@@ -164,12 +154,6 @@ class TeenPattiManager:
                 raise PermissionError("Only the room host can start the next hand.")
             if room.status != "hand_complete":
                 raise RuntimeError("The previous hand is not complete.")
-            if (
-                room.hand_completed_at is not None
-                and time.time() - room.hand_completed_at
-                < HAND_LEADERBOARD_SECONDS
-            ):
-                raise RuntimeError("The leaderboard pause is still in progress.")
             self._advance_after_hand(room)
             await self.save(room)
             return room
