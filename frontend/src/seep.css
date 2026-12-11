@@ -1225,3 +1225,13 @@
     transition-duration: .01ms !important;
   }
 }
+.seep-floor-item.seep-floor-dim {
+  opacity: .4;
+  filter: grayscale(.6) brightness(.8);
+  transition: opacity .2s, filter .2s;
+}
+
+.seep-card.seep-card-dim:not(.seep-card-selected) {
+  opacity: .45;
+  filter: grayscale(.7);
+}

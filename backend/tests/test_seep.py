@@ -197,3 +197,23 @@ def test_capture_takes_all_compatible_groups_and_sweeps_the_floor():
     assert game.floor == []
     assert set(game.team_captures[0]) == {"5C", *floor_ids}
     assert game.sweeps[-1]["bonus"] == 50
+
+def test_seep_room_survives_store_restart(tmp_path):
+    import asyncio
+
+    from sqlalchemy import create_engine
+
+    from bluff_game.api.seep_manager import SeepManager
+    from bluff_game.storage.room_store import SnapshotRoomStore
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'rooms.sqlite'}")
+
+    async def scenario():
+        first = SeepManager(SnapshotRoomStore(engine), history=None)
+        room, _ = await first.create("user-1", "Host")
+        second = SeepManager(SnapshotRoomStore(engine), history=None)
+        restored = await second.get(room.id)
+        assert restored.creator_id == "user-1"
+        assert restored.players[0].name == "Host"
+
+    asyncio.run(scenario())

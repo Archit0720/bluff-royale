@@ -1,7 +1,10 @@
 import asyncio
+import pickle
 import time
 from abc import ABC, abstractmethod
 from contextlib import asynccontextmanager
+
+from sqlalchemy import text
 
 EMOTE_TTL_SECONDS = 30
 EMOTE_LIMIT = 18
@@ -114,3 +117,73 @@ class MemoryRoomStore(RoomStore):
         lock = self.locks.setdefault(key, asyncio.Lock())
         async with lock:
             yield
+
+
+class SnapshotRoomStore(MemoryRoomStore):
+    """Memory store that also snapshots rooms to the SQL database.
+
+    Live rooms stay in memory for speed, but every save is written through, so
+    a room can be restored after the backend restarts or sleeps.
+    """
+
+    def __init__(self, engine):
+        super().__init__()
+        self.engine = engine
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS room_snapshots ("
+                    "key VARCHAR(64) PRIMARY KEY, "
+                    "payload BLOB NOT NULL, "
+                    "expires_at FLOAT NOT NULL)"
+                    if engine.dialect.name == "sqlite"
+                    else "CREATE TABLE IF NOT EXISTS room_snapshots ("
+                    "key VARCHAR(64) PRIMARY KEY, "
+                    "payload BYTEA NOT NULL, "
+                    "expires_at DOUBLE PRECISION NOT NULL)"
+                )
+            )
+
+    async def set(self, key, value, ttl):
+        await super().set(key, value, ttl)
+        params = {
+            "key": key,
+            "payload": pickle.dumps(value),
+            "expires_at": time.time() + ttl,
+        }
+        with self.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO room_snapshots (key, payload, expires_at) "
+                    "VALUES (:key, :payload, :expires_at) "
+                    "ON CONFLICT (key) DO UPDATE SET "
+                    "payload = excluded.payload, expires_at = excluded.expires_at"
+                ),
+                params,
+            )
+
+    async def get(self, key):
+        room = await super().get(key)
+        if room is not None:
+            return room
+        with self.engine.begin() as connection:
+            row = connection.execute(
+                text("SELECT payload, expires_at FROM room_snapshots WHERE key = :key"),
+                {"key": key},
+            ).first()
+        if row is None:
+            return None
+        if row.expires_at <= time.time():
+            await self.delete(key)
+            return None
+        room = pickle.loads(bytes(row.payload))
+        self.data[key] = room
+        self.expirations[key] = row.expires_at
+        return room
+
+    async def delete(self, key):
+        await super().delete(key)
+        with self.engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM room_snapshots WHERE key = :key"), {"key": key}
+            )

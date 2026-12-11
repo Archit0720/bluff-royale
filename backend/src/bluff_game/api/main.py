@@ -10,7 +10,7 @@ from ..config import (
 )
 from ..auth import AuthService
 from ..history import History
-from ..storage.room_store import MemoryRoomStore
+from ..storage.room_store import MemoryRoomStore, SnapshotRoomStore
 from .manager import Manager
 from .routes import router
 from .auth_routes import router as auth_router
@@ -34,7 +34,7 @@ async def lifespan(app):
     app.state.manager = Manager(store, history)
     app.state.teen_patti_manager = TeenPattiManager(store, history)
     app.state.drawing_manager = DrawingManager(store, history)
-    app.state.seep_manager = SeepManager(store, history)
+    app.state.seep_manager = SeepManager(SnapshotRoomStore(history.engine), history)
 
     yield
 

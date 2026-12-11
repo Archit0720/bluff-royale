@@ -14,15 +14,15 @@ type Props = {
 type Session = { gameId: string; playerId: string; spectating?: boolean };
 type FloorItem = { id: string; kind: 'card' | 'house'; card?: string; value: number; cards?: string[]; owners?: number[]; cemented?: boolean };
 type SeepMove = { action: 'capture' | 'build' | 'break' | 'throw'; floorIds: string[]; houseValue?: number; seep?: boolean };
-type SeepMoves = { capture?: SeepMove; build?: SeepMove; break?: SeepMove; throw?: SeepMove; preferred?: SeepMove };
+type SeepMoves = { capture?: SeepMove; builds: SeepMove[]; break?: SeepMove; throw?: SeepMove; preferred?: SeepMove };
 const suits: Record<string, string> = { C: '♣', D: '♦', H: '♥', S: '♠' };
 const handRankOrder = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const reactions = ['😂', '😮', '👏', '🔥', '👑'];
 const talkLines = [
-  ['waah_ustad', 'Wah ustaad, kya chaal chali!'],
-  ['balle_balle', 'Balle balle! Farsh saaf ho gaya.'],
-  ['seedha_bol', 'Agla patta sambhal ke khedo.'],
-  ['kya_baat', 'Kya baat, ghar pakka kar ditta!'],
+  ['waah_ustad', 'Great move!'],
+  ['balle_balle', 'Seep! The floor is clean.'],
+  ['seedha_bol', 'Play your next card carefully.'],
+  ['kya_baat', 'Nice house, well built!'],
 ];
 
 function showCard(card: string) {
@@ -93,25 +93,24 @@ function legalMovesForCard(
   floor: FloorItem[],
   hand: string[],
   card: string,
-  playerId: string,
   team: number | undefined,
   status: string,
   bidValue: number | null,
-  houseTarget: number,
 ): SeepMoves {
   const value = rankValue(card);
   const loose = floor.filter((item) => item.kind === 'card');
   const capture = (status !== 'opening' || value === bidValue)
     ? captureSuggestion(floor, value)
     : null;
-  const target = status === 'opening' ? bidValue || houseTarget : houseTarget;
-  const needed = target - value;
-  const keeperExists = hand.some((candidate) => candidate !== card && rankValue(candidate) === target);
-  const buildGroup = needed > 0 ? findLooseSubset(loose, needed) : null;
-  const build = buildGroup && keeperExists && !(status === 'playing' && canCapture(floor, value))
-    ? { action: 'build' as const, floorIds: buildGroup.map((item) => item.id), houseValue: target }
-    : undefined;
-  const breakHouse = status === 'playing' && !canCapture(floor, value)
+  const targets = status === 'opening' ? (bidValue ? [bidValue] : []) : [9, 10, 11, 12, 13];
+  const blockedByCapture = status === 'playing' && canCapture(floor, value);
+  const builds: SeepMove[] = blockedByCapture ? [] : targets.flatMap((target) => {
+    const needed = target - value;
+    const keeperExists = hand.some((candidate) => candidate !== card && rankValue(candidate) === target);
+    const group = needed > 0 && keeperExists ? findLooseSubset(loose, needed) : null;
+    return group ? [{ action: 'build' as const, floorIds: group.map((item) => item.id), houseValue: target }] : [];
+  });
+  const breakHouse = status === 'playing' && !blockedByCapture
     ? floor.find((item) => item.kind === 'house'
       && !item.cemented
       && !(item.owners || []).includes(team as number)
@@ -122,7 +121,7 @@ function legalMovesForCard(
   const breaking = breakHouse
     ? { action: 'break' as const, floorIds: [breakHouse.id], houseValue: breakHouse.value + value }
     : undefined;
-  const openingCanBuild = status === 'opening' && canBuildHouse(floor, hand, bidValue || target);
+  const openingCanBuild = status === 'opening' && canBuildHouse(floor, hand, bidValue || 0);
   const canThrow = status === 'playing'
     ? !capture
     : status === 'opening' && value === bidValue && !capture && !openingCanBuild;
@@ -130,10 +129,8 @@ function legalMovesForCard(
   const capturing = capture
     ? { action: 'capture' as const, floorIds: capture.ids, seep: capture.seep }
     : undefined;
-  const preferred = capturing?.seep
-    ? capturing
-    : capturing || build || breaking || throwing;
-  return { capture: capturing, build, break: breaking, throw: throwing, preferred };
+  const preferred = capturing || builds[0] || breaking || throwing;
+  return { capture: capturing, builds, break: breaking, throw: throwing, preferred };
 }
 
 function vibrate(pattern: number | number[]) {
@@ -142,10 +139,10 @@ function vibrate(pattern: number | number[]) {
   }
 }
 
-function Card({ card, selected, disabled, suggestion, onClick }: { card: string; selected: boolean; disabled: boolean; suggestion?: 'capture' | 'seep' | 'build' | 'break'; onClick: () => void }) {
+function Card({ card, selected, disabled, dim, suggestion, onClick }: { card: string; selected: boolean; disabled: boolean; dim?: boolean; suggestion?: 'capture' | 'seep' | 'build' | 'break'; onClick: () => void }) {
   const red = ['H', 'D'].includes(card.slice(-1));
   return (
-    <button className={`seep-card${red ? ' seep-red' : ''}${selected ? ' seep-card-selected' : ''}${suggestion ? ` seep-card-suggested-${suggestion}` : ''}`} disabled={disabled} onClick={onClick}>
+    <button className={`seep-card${red ? ' seep-red' : ''}${selected ? ' seep-card-selected' : ''}${suggestion ? ` seep-card-suggested-${suggestion}` : ''}${dim ? ' seep-card-dim' : ''}`} disabled={disabled} onClick={onClick}>
       <small>{card.slice(0, -1)}</small><b>{suits[card.slice(-1)]}</b>
     </button>
   );
@@ -164,11 +161,12 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
   const [game, setGame] = useState<any>(null);
   const [mode, setMode] = useState<'1v1' | '2v2'>('1v1');
   const [selectedCard, setSelectedCard] = useState('');
-  const [houseValue, setHouseValue] = useState(9);
+  const [focusMove, setFocusMove] = useState<SeepMove | null>(null);
   const [chatText, setChatText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dealing, setDealing] = useState(false);
+  const [expired, setExpired] = useState(false);
   const [seepCelebration, setSeepCelebration] = useState<any>(null);
   const lastPhase = useRef('');
   const lastDealKey = useRef('');
@@ -188,10 +186,15 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
 
   useEffect(() => {
     if (!session) return;
-    refresh().catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not load the Seep table.'));
-    const timer = window.setInterval(() => {
-      refresh().catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not refresh the Seep table.'));
-    }, 1000);
+    const onFail = (cause: unknown) => {
+      if (cause instanceof ApiError && cause.status === 404) {
+        setExpired(true);
+        return;
+      }
+      setError(cause instanceof Error ? cause.message : 'Could not refresh the Seep table.');
+    };
+    refresh().catch(onFail);
+    const timer = window.setInterval(() => refresh().catch(onFail), 1000);
     return () => window.clearInterval(timer);
   }, [session?.gameId, refresh]);
 
@@ -291,6 +294,7 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
       const left = await run(() => api.seepLeaveSpectating(session.gameId), false);
       if (!left) return;
     }
+    setExpired(false);
     setSession(null);
     setRoom(null);
     setGame(null);
@@ -307,10 +311,11 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
       move.floorIds,
       move.houseValue,
     ));
-    if (result) setSelectedCard('');
+    if (result) { setSelectedCard(''); setFocusMove(null); }
   }
 
   function chooseHandCard(card: string) {
+    setFocusMove(null);
     setSelectedCard((current) => current === card ? '' : card);
   }
 
@@ -320,6 +325,18 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
     if (result && text === chatText) setChatText('');
   }
 
+  if (session && expired) {
+    return (
+      <main className="page seep-page seep-entry-page">
+        <section className="seep-entry">
+          <h1>TABLE CLOSED</h1>
+          <p>Room {session.gameId} is no longer available. The server may have restarted, or the room expired. Create a new table or join with a fresh code.</p>
+          <button className="gold" onClick={() => void leaveRoom()}>BACK TO SEEP</button>
+        </section>
+      </main>
+    );
+  }
+
   if (!session) {
     return (
       <main className="page seep-page seep-entry-page">
@@ -327,7 +344,7 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
         <section className="seep-entry">
           <span className="eyebrow">PLAYADDA · CLASSIC INDIAN CARD GAME</span>
           <h1>SEEP</h1>
-          <p>Ghar banao. Seep maaro. Baazi jitto.</p>
+          <p>Build houses. Sweep the floor. Win the match.</p>
           <label>PLAYER NAME<input value={name} maxLength={30} onChange={(event) => setName(event.target.value)} placeholder="Your table name" /></label>
           <button className="gold" disabled={!name.trim() || busy} onClick={() => void run(createRoom, false)}>CREATE SEEP TABLE</button>
           <div className="seep-divider">OR JOIN A TABLE</div>
@@ -361,7 +378,7 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
               <article key={player.id}>
                 <span>{player.picture ? <img src={player.picture} alt="" /> : player.name.slice(0, 1).toUpperCase()}</span>
                 <b>{player.id === session.playerId ? 'YOU' : player.name}</b>
-                <small>{room.is_host && player.id === session.playerId ? 'MEZBAN' : mode === '2v2' ? `JODI ${index % 2 + 1}` : 'KHIDARI'}</small>
+                <small>{room.is_host && player.id === session.playerId ? 'HOST' : mode === '2v2' ? `TEAM ${index % 2 + 1}` : 'PLAYER'}</small>
               </article>
             ))}
             {Array.from({ length: Math.max(0, needed - room.players.length) }).map((_, index) => <article className="seep-seat-open" key={index}><span>+</span><b>OPEN SEAT</b><small>WAITING</small></article>)}
@@ -376,9 +393,9 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
               </button>
             </>
           )}
-          {room.is_spectator && <p className="seep-waiting">TUSI DEKH RAHE HO · MEZBAN DE HAAH DA INTEZAAR</p>}
-          {!room.is_spectator && !room.is_host && <p className="seep-waiting">MEZBAN DE SHURU KARAN DA INTEZAAR</p>}
-          <small>{mode === '2v2' ? 'Chaar seatan · saathi aamne-saamne · jodi de ank ikatthe' : 'Do seatan · har khiladi apne layi ank lainda'}</small>
+          {room.is_spectator && <p className="seep-waiting">YOU ARE WATCHING · WAITING FOR THE HOST</p>}
+          {!room.is_spectator && !room.is_host && <p className="seep-waiting">WAITING FOR THE HOST TO START</p>}
+          <small>{mode === '2v2' ? '4 seats · partners sit opposite · team points are combined' : '2 seats · every player scores for themselves'}</small>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>
@@ -402,11 +419,9 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
     game.floor,
     handCards,
     card,
-    session.playerId,
     ownTeam,
     game.status,
     game.bid_value,
-    houseValue,
   );
   const availableCards = isTurn && ['opening', 'playing'].includes(game.status)
     ? handCards.map((card) => ({ card, moves: legalMoves(card) }))
@@ -419,10 +434,14 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
         const priority = (move?: SeepMove) => move?.seep ? 5 : move ? ({ capture: 4, build: 3, break: 2, throw: 1 }[move.action]) : 0;
         return priority(right.moves.preferred) - priority(left.moves.preferred);
       })[0] || null;
-  const selectedMoves = selectedCard ? legalMoves(selectedCard) : {};
-  const preferredMove = selectedMoves.preferred;
-  const suggestedFloorIds = new Set(preferredMove?.floorIds || []);
-  const suggestedFloorKind = preferredMove?.seep ? 'seep' : preferredMove?.action;
+  const selectedMoves: SeepMoves = selectedCard ? legalMoves(selectedCard) : { builds: [] };
+  const shownMove = (focusMove && selectedCard ? focusMove : selectedMoves.preferred) || undefined;
+  const suggestedFloorIds = new Set(shownMove?.floorIds || []);
+  const suggestedFloorKind = shownMove?.seep ? 'seep' : shownMove?.action;
+  const cardHasMove = (card: string) => {
+    const moves = legalMoves(card);
+    return Boolean(moves.capture || moves.builds.length || moves.break || moves.throw);
+  };
   const messages = (game.recent_emotes || []).slice(-8);
 
   if (game.status === 'finished') {
@@ -431,10 +450,10 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
         <header className="seep-header"><button onClick={() => void leaveRoom()}>← EXIT</button><b>♠ SEEP</b><span>ROOM {room.game_id}</span></header>
         <section className="seep-finished">
           <SpectatorList names={room.spectators} className="seep-watchers" />
-          <span className="eyebrow">BAAZI MUKAMMAL · {game.hand_number} HAATH</span>
-          <h1>JODI {game.winner_team + 1} JITTI</h1>
+          <span className="eyebrow">MATCH COMPLETE · {game.hand_number} DEALS</span>
+          <h1>TEAM {game.winner_team + 1} WINS</h1>
           <div className="seep-score-board">
-            {[0, 1].map((team) => <article className={game.winner_team === team ? 'seep-team-winner' : ''} key={team}><small>JODI {team + 1}</small><b>{game.team_scores[team]} ANK</b><span>{game.players.filter((player: any) => player.team === team).map((player: any) => player.name).join(' & ')}</span></article>)}
+            {[0, 1].map((team) => <article className={game.winner_team === team ? 'seep-team-winner' : ''} key={team}><small>TEAM {team + 1}</small><b>{game.team_scores[team]} POINTS</b><span>{game.players.filter((player: any) => player.team === team).map((player: any) => player.name).join(' & ')}</span></article>)}
           </div>
           <button className="gold" onClick={() => void leaveRoom()}>{session.spectating ? 'LEAVE SPECTATING' : 'BACK TO SEEP'}</button>
         </section>
@@ -456,8 +475,8 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
             <span className="seep-celebration-broom" aria-hidden="true">🧹</span>
             <div className="seep-celebration-title">
               <small>{seepCelebration.playerName.toUpperCase()} · SEEP!</small>
-              <h2>FARSH SAAF!</h2>
-              <p>JODI {seepCelebration.team + 1} · +{seepCelebration.bonus} ANK</p>
+              <h2>CLEAN SWEEP!</h2>
+              <p>TEAM {seepCelebration.team + 1} · +{seepCelebration.bonus} POINTS</p>
             </div>
           </section>
         </div>
@@ -467,57 +486,69 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
         {!isSpectating && <RoomInvitePanel gameType="seep" roomCode={room.game_id} />}
       </div>
       <section className="seep-match-score">
-        <article className={game.team_scores[0] >= game.team_scores[1] ? 'seep-score-leading' : ''}><small>JODI 1</small><b>{game.team_scores[0]}</b><span>{game.players.filter((player: any) => player.team === 0).map((player: any) => player.name).join(' & ')}</span></article>
-        <div><small>HAATH</small><b>{game.hand_number}</b><span>{game.mode}</span></div>
-        <article className={game.team_scores[1] >= game.team_scores[0] ? 'seep-score-leading' : ''}><small>JODI 2</small><b>{game.team_scores[1]}</b><span>{game.players.filter((player: any) => player.team === 1).map((player: any) => player.name).join(' & ')}</span></article>
+        <article className={game.team_scores[0] >= game.team_scores[1] ? 'seep-score-leading' : ''}><small>TEAM 1</small><b>{game.team_scores[0]}</b><span>{game.players.filter((player: any) => player.team === 0).map((player: any) => player.name).join(' & ')}</span></article>
+        <div><small>DEAL</small><b>{game.hand_number}</b><span>{game.mode}</span></div>
+        <article className={game.team_scores[1] >= game.team_scores[0] ? 'seep-score-leading' : ''}><small>TEAM 2</small><b>{game.team_scores[1]}</b><span>{game.players.filter((player: any) => player.team === 1).map((player: any) => player.name).join(' & ')}</span></article>
       </section>
       <section className="seep-table-layout">
         <div className={`seep-play-area${dealing ? ' seep-dealing' : ''}`}>
           <div className="seep-status-line">
-            <span>{game.status === 'bidding' ? `${currentPlayer?.name} · PEHLI BOLI` : game.status === 'opening' ? `${currentPlayer?.name} · PEHLA DAAV` : game.status === 'hand_complete' ? `HAATH ${game.hand_number} MUKAMMAL` : isSpectating ? 'TUSI DEKH RAHE HO' : isTurn ? 'TUSADI VAARI' : `${currentPlayer?.name || 'PLAYER'} DI VAARI`}</span>
-            {game.bid_value && <b>GHAR DI BOLI · {game.bid_value}</b>}
+            <span>{game.status === 'bidding' ? `${currentPlayer?.name} · TO BID` : game.status === 'opening' ? `${currentPlayer?.name} · OPENING MOVE` : game.status === 'hand_complete' ? `DEAL ${game.hand_number} COMPLETE` : isSpectating ? 'YOU ARE WATCHING' : isTurn ? 'YOUR TURN' : `${currentPlayer?.name || 'PLAYER'}'S TURN`}</span>
+            {game.bid_value && <b>BID · {game.bid_value}</b>}
           </div>
           {game.status === 'hand_complete' ? (
             <section className="seep-deal-result" aria-live="polite">
-              <span className="eyebrow">HAATH DA HISAAB</span>
-              <div className="seep-round-scores">{[0, 1].map((team) => <article key={team}><small>JODI {team + 1}</small><b>{game.hand_scores[team]}</b><span>{game.team_scores[team]} KUL ANK</span></article>)}</div>
-              {game.sweeps.map((sweep: any, index: number) => <p key={index}>SEEP! Jodi {sweep.team + 1} · +{sweep.bonus} ank.</p>)}
+              <span className="eyebrow">DEAL RESULT</span>
+              <div className="seep-round-scores">{[0, 1].map((team) => <article key={team}><small>TEAM {team + 1}</small><b>{game.hand_scores[team]}</b><span>{game.team_scores[team]} TOTAL</span></article>)}</div>
+              {game.sweeps.map((sweep: any, index: number) => <p key={index}>SEEP! Team {sweep.team + 1} · +{sweep.bonus} points.</p>)}
               {room.is_host
-                ? <button className="gold" disabled={busy} onClick={() => void run(() => api.seepNextDeal(session.gameId))}>AGLA HAATH BAANTO</button>
-                : <p className="seep-waiting">Host agla haath shuru karega.</p>}
+                ? <button className="gold" disabled={busy} onClick={() => void run(() => api.seepNextDeal(session.gameId))}>DEAL NEXT HAND</button>
+                : <p className="seep-waiting">The host will deal the next hand.</p>}
             </section>
           ) : (
             <>
               <div className="seep-floor">
                 {(game.floor as FloorItem[]).map((item) => (
-                  <article aria-label={item.kind === 'house' ? `${item.value} ghar` : `Loose ${showCard(item.card!)}`} key={item.id} className={`seep-floor-item${suggestedFloorIds.has(item.id) ? ` seep-floor-suggested-${suggestedFloorKind}` : ''}${item.kind === 'house' ? ' seep-house' : ''}`}>
+                  <article aria-label={item.kind === 'house' ? `${item.value} house` : `Loose ${showCard(item.card!)}`} key={item.id} className={`seep-floor-item${suggestedFloorIds.has(item.id) ? ` seep-floor-suggested-${suggestedFloorKind}` : selectedCard && isTurn ? ' seep-floor-dim' : ''}${item.kind === 'house' ? ' seep-house' : ''}`}>
                     {item.kind === 'house'
-                      ? <><small>{item.cemented ? 'PAKKA GHAR' : 'GHAR'}</small><b>{item.value}</b><span>{item.cards?.map(showCard).join(' ')}</span></>
+                      ? <><small>{item.cemented ? 'CEMENTED HOUSE' : 'HOUSE'}</small><b>{item.value}</b><span>{item.cards?.map(showCard).join(' ')}</span></>
                       : <><small>{item.value}</small><b className={['H', 'D'].includes(item.card!.slice(-1)) ? 'seep-red-text' : ''}>{showCard(item.card!)}</b></>}
                   </article>
                 ))}
-                {!game.floor.length && <span className="seep-empty-floor">FARSH SAAF</span>}
+                {!game.floor.length && <span className="seep-empty-floor">FLOOR CLEAR</span>}
               </div>
               <div className="seep-player-rail">
-                {game.players.map((player: any) => <article key={player.id} className={`${player.is_current ? 'seep-current-player' : ''}${player.team === 0 ? ' seep-team-one' : ' seep-team-two'}`}><b>{player.id === session.playerId ? 'TUSI' : player.name}</b><span>{player.card_count} patte</span><small>JODI {player.team + 1}</small></article>)}
+                {game.players.map((player: any) => <article key={player.id} className={`${player.is_current ? 'seep-current-player' : ''}${player.team === 0 ? ' seep-team-one' : ' seep-team-two'}`}><b>{player.id === session.playerId ? 'YOU' : player.name}</b><span>{player.card_count} cards</span><small>TEAM {player.team + 1}</small></article>)}
               </div>
             </>
           )}
           <div className="seep-hand-wrap">
             <div className="seep-hand-heading"><b>{isSpectating ? 'PLAYER HANDS ARE PRIVATE' : 'YOUR HAND'}</b><span>{game.your_hand?.length || 0} CARDS</span></div>
-            {!isSpectating && <div className="seep-hand-groups">{handGroups.map((group) => <div className="seep-hand-group" key={group.rank}><small>{group.cards.length > 1 ? `${group.rank} · JORHA × ${group.cards.length}` : group.rank}</small><div>{group.cards.map((card) => <Card key={card} card={card} selected={selectedCard === card} suggestion={handRecommendation && rankValue(handRecommendation.card) === rankValue(card) ? suggestionKind(handRecommendation.moves.preferred) : undefined} disabled={!isTurn || game.status === 'hand_complete' || game.status === 'bidding'} onClick={() => chooseHandCard(card)} />)}</div></div>)}</div>}
+            {!isSpectating && <div className="seep-hand-groups">{handGroups.map((group) => <div className="seep-hand-group" key={group.rank}><small>{group.cards.length > 1 ? `${group.rank} · PAIR × ${group.cards.length}` : group.rank}</small><div>{group.cards.map((card) => <Card key={card} card={card} selected={selectedCard === card} dim={isTurn && ['opening', 'playing'].includes(game.status) && !cardHasMove(card)} suggestion={handRecommendation && rankValue(handRecommendation.card) === rankValue(card) ? suggestionKind(handRecommendation.moves.preferred) : undefined} disabled={!isTurn || game.status === 'hand_complete' || game.status === 'bidding'} onClick={() => chooseHandCard(card)} />)}</div></div>)}</div>}
           </div>
           {isTurn && game.status === 'bidding' && (
-            <div className="seep-action-bar"><span>Jis mull da patta hath vich hai, ohdi boli lao.</span>{game.bid_options.map((value: number) => <button className="seep-action-button" key={value} disabled={busy} onClick={() => void run(() => api.seepBid(session.gameId, value))}>{value === 11 ? 'J' : value === 12 ? 'Q' : value === 13 ? 'K' : value} BOLI</button>)}</div>
+            <div className="seep-action-bar"><span>Bid a value (9–13) that you hold in your hand.</span>{game.bid_options.map((value: number) => <button className="seep-action-button" key={value} disabled={busy} onClick={() => void run(() => api.seepBid(session.gameId, value))}>{value === 11 ? 'J' : value === 12 ? 'Q' : value === 13 ? 'K' : value} BID</button>)}</div>
           )}
           {isTurn && ['opening', 'playing'].includes(game.status) && (
-            <div className="seep-action-bar">
-              {game.status === 'opening' && <span>Boli wala patta khedo · uthaao, ghar banao, jaan farsh te chhaddo.</span>}
-              {game.status === 'playing' && <label>GHAR DA MUL<select value={houseValue} onChange={(event) => setHouseValue(Number(event.target.value))}>{[9, 10, 11, 12, 13].map((value) => <option key={value} value={value}>{value === 11 ? 'JACK · 11' : value === 12 ? 'QUEEN · 12' : value === 13 ? 'KING · 13' : value}</option>)}</select></label>}
-              <button className={`seep-action-button${selectedMoves.capture ? ' seep-action-available' : ' seep-action-muted'}${selectedMoves.capture?.seep ? ' seep-action-seep' : ''}`} disabled={busy || !selectedMoves.capture} onClick={() => { if (selectedMoves.capture) void submitMove(selectedMoves.capture); }}>UTHAO</button>
-              <button className={`seep-action-button seep-build-button${selectedMoves.build ? ' seep-action-available' : ' seep-action-muted'}`} disabled={busy || !selectedMoves.build} onClick={() => { if (selectedMoves.build) void submitMove(selectedMoves.build); }}>GHAR BANAO</button>
-              {game.status === 'playing' && <button className={`seep-action-button seep-break-button${selectedMoves.break ? ' seep-action-available' : ' seep-action-muted'}`} disabled={busy || !selectedMoves.break} onClick={() => { if (selectedMoves.break) void submitMove(selectedMoves.break); }}>GHAR TODO</button>}
-              <button className={`seep-action-button seep-throw-button${selectedMoves.throw ? ' seep-action-available' : ' seep-action-muted'}`} disabled={busy || !selectedMoves.throw} onClick={() => { if (selectedMoves.throw) void submitMove(selectedMoves.throw); }}>PATTA CHHADDO</button>
+            <div className="seep-action-bar" onMouseLeave={() => setFocusMove(null)}>
+              <span>{!selectedCard
+                ? (game.status === 'opening' ? 'Pick the card that matches your bid.' : 'Pick a card from your hand. Only the possible moves will light up.')
+                : 'Possible moves are lit up, and the floor cards they use are highlighted.'}</span>
+              {(() => {
+                const btn = (label: string, move: SeepMove | undefined, cls = '', key = label) => (
+                  <button key={key} className={`seep-action-button ${cls}${move ? ' seep-action-available' : ' seep-action-muted'}${move?.seep ? ' seep-action-seep' : ''}`} disabled={busy || !move} onMouseEnter={() => setFocusMove(move || null)} onFocus={() => setFocusMove(move || null)} onClick={() => { if (move) void submitMove(move); }}>{label}</button>
+                );
+                return (
+                  <>
+                    {btn(selectedMoves.capture?.seep ? 'CAPTURE · SEEP!' : 'CAPTURE', selectedMoves.capture)}
+                    {selectedMoves.builds.length
+                      ? selectedMoves.builds.map((move) => btn(`BUILD HOUSE ${move.houseValue}`, move, 'seep-build-button', `build-${move.houseValue}`))
+                      : btn('BUILD HOUSE', undefined, 'seep-build-button')}
+                    {game.status === 'playing' && btn(selectedMoves.break ? `BREAK → ${selectedMoves.break.houseValue}` : 'BREAK HOUSE', selectedMoves.break, 'seep-break-button')}
+                    {btn('DISCARD', selectedMoves.throw, 'seep-throw-button')}
+                  </>
+                );
+              })()}
             </div>
           )}
           {error && <div className="err seep-error" role="alert">{error}</div>}
@@ -540,18 +571,18 @@ export default function Seep({ initialName, initialCode = '', playSound, onExit 
         </aside>
       </section>
       <details className="seep-score-history">
-        <summary>BAAZI DA HISAAB · HAATHAN DA LEKHA <span>{game.team_scores[0]} — {game.team_scores[1]}</span></summary>
+        <summary>MATCH SCORE · DEAL HISTORY <span>{game.team_scores[0]} — {game.team_scores[1]}</span></summary>
         <div className="seep-history-body">
-          <div className="seep-round-scores">{[0, 1].map((team) => <article key={team}><small>JODI {team + 1} · EH HAATH</small><b>{game.hand_scores[team]}</b><span>{game.team_scores[team]} KUL ANK</span></article>)}</div>
-          {(game.deal_history || []).map((deal: any) => <p key={deal.hand_number}>HAATH {deal.hand_number} · JODI 1 +{deal.hand_scores[0]} · JODI 2 +{deal.hand_scores[1]}</p>)}
+          <div className="seep-round-scores">{[0, 1].map((team) => <article key={team}><small>TEAM {team + 1} · THIS DEAL</small><b>{game.hand_scores[team]}</b><span>{game.team_scores[team]} TOTAL</span></article>)}</div>
+          {(game.deal_history || []).map((deal: any) => <p key={deal.hand_number}>DEAL {deal.hand_number} · TEAM 1 +{deal.hand_scores[0]} · TEAM 2 +{deal.hand_scores[1]}</p>)}
         </div>
       </details>
       <details className="seep-rules">
-        <summary>KHED DE NIYAM</summary>
+        <summary>HOW TO PLAY</summary>
         <div>
-          <p>9–13 di boli lao. Boli wala patta khedo; farsh de barabar mul wale patte jod ke uthao, jaan ohi mul da ghar chukko.</p>
-          <p>Apna patta te farsh de patte jod ke 9–13 da ghar banao. Ghar sambhalan layi ohi mul da patta hath vich rakho. Duje da kaccha ghar vadha ke todo; pakka ghar nahi tutda.</p>
-          <p>Spade de ank ohde mul de barabar, baaki ace 1, te 10♦ 6 ank. Pehli seep 25 ank, baaki seep 50. 100 ank di lead naal baazi jitto.</p>
+          <p>Bid a value from 9 to 13. Play the bid card to capture matching floor cards, build a house of that value, or place it on the floor.</p>
+          <p>Combine your card with floor cards to build a 9–13 house, and keep a matching card in hand to protect it. You can raise an opponent's uncemented house; cemented houses cannot be broken.</p>
+          <p>Spades score their face value, other aces 1, and the 10♦ scores 6. The first sweep is worth 25 points, later ones 50. Lead by 100 points to win.</p>
         </div>
       </details>
     </main>
