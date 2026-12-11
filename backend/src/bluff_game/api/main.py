@@ -21,6 +21,8 @@ from .teen_patti_routes import router as teen_patti_router
 from .social_routes import router as social_router
 from .drawing_manager import DrawingManager
 from .drawing_routes import router as drawing_router
+from .seep_manager import SeepManager
+from .seep_routes import router as seep_router
 
 
 @asynccontextmanager
@@ -32,6 +34,7 @@ async def lifespan(app):
     app.state.manager = Manager(store, history)
     app.state.teen_patti_manager = TeenPattiManager(store, history)
     app.state.drawing_manager = DrawingManager(store, history)
+    app.state.seep_manager = SeepManager(store, history)
 
     yield
 
@@ -58,6 +61,7 @@ app.include_router(analytics_router)
 app.include_router(feedback_router)
 app.include_router(teen_patti_router)
 app.include_router(drawing_router)
+app.include_router(seep_router)
 app.include_router(social_router)
 
 

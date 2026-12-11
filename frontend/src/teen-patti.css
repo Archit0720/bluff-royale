@@ -22,6 +22,11 @@
   background: radial-gradient(circle at 90% 0, #49391e, #11180f 62%);
 }
 
+.game-card.seep-game-card {
+  border-color: #a48b4e;
+  background: radial-gradient(circle at 90% 0, #315c38, #08130c 65%);
+}
+
 .game-card-icon {
   color: #e8c66d;
   font-size: 34px;

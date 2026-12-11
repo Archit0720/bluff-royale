@@ -8,6 +8,7 @@ import RoomInvitePanel from './RoomInvitePanel';
 import SpectatorList from './SpectatorList';
 import TeenPatti from './TeenPatti';
 import DrawingGuess from './DrawingGuess';
+import Seep from './Seep';
 import { useRoyaleAudio } from './royale-audio';
 import './style.css';
 import './entry-flow.css';
@@ -22,6 +23,7 @@ type Screen =
   | 'friends'
   | 'teen-patti'
   | 'drawing-guess'
+  | 'seep'
   | 'play'
   | 'rules'
   | 'options'
@@ -30,8 +32,8 @@ type Screen =
   | 'lobby'
   | 'game';
 type Session = { gameId: string; playerId: string; name: string; spectating?: boolean };
-type GameType = 'bluff' | 'teen_patti' | 'drawing_guess';
-type InviteTarget = { gameType: GameType; roomCode: string; screen: 'play' | 'teen-patti' | 'drawing-guess' };
+type GameType = 'bluff' | 'teen_patti' | 'drawing_guess' | 'seep';
+type InviteTarget = { gameType: GameType; roomCode: string; screen: 'play' | 'teen-patti' | 'drawing-guess' | 'seep' };
 type Profile = { display_name: string; picture: string | null; status?: string };
 type EmoteName = 'laugh' | 'wow' | 'clap' | 'heart' | 'bluff' | 'cool' | 'fire' | 'crown' | 'eyes' | 'sweat' | 'shrug';
 type DialogueName =
@@ -159,7 +161,9 @@ function App() {
     const params = new URLSearchParams(window.location.search);
     const roomCode = params.get('room')?.trim().toUpperCase() || '';
     const rawGameType = params.get('game');
-    const gameType: GameType = rawGameType === 'teen_patti'
+    const gameType: GameType = rawGameType === 'seep'
+      ? 'seep'
+      : rawGameType === 'teen_patti'
       ? 'teen_patti'
       : rawGameType === 'drawing_guess'
         ? 'drawing_guess'
@@ -168,7 +172,9 @@ function App() {
     return {
       gameType,
       roomCode,
-      screen: gameType === 'teen_patti'
+      screen: gameType === 'seep'
+        ? 'seep'
+        : gameType === 'teen_patti'
         ? 'teen-patti'
         : gameType === 'drawing_guess' ? 'drawing-guess' : 'play',
     };
@@ -774,7 +780,7 @@ function App() {
           setScreen(
             gameType === 'teen_patti'
               ? 'teen-patti'
-              : gameType === 'drawing_guess' ? 'drawing-guess' : 'play',
+                : gameType === 'drawing_guess' ? 'drawing-guess' : gameType === 'seep' ? 'seep' : 'play',
           );
         }}
       />
@@ -806,6 +812,12 @@ function App() {
               <h3>DRAW &amp; GUESS</h3>
               <p>Sketch the secret prompt, race to guess, and rate each masterpiece.</p>
               <button className="gold" onClick={() => setScreen('drawing-guess')}>PLAY DRAW &amp; GUESS</button>
+            </article>
+            <article className="game-card seep-game-card">
+              <span className="game-card-icon">♠</span>
+              <h3>SEEP</h3>
+              <p>Build your ghar, sweep the floor, and win the baazi with a partner or head-to-head.</p>
+              <button className="gold" onClick={() => setScreen('seep')}>PLAY SEEP</button>
             </article>
           </div>
         </section>
@@ -1007,6 +1019,17 @@ function App() {
   if (screen === 'drawing-guess') {
     return (
       <DrawingGuess
+        initialName={name || (auth.status === 'signed_in' ? auth.profile.display_name : '')}
+        initialCode={code}
+        playSound={playUiSound}
+        onExit={() => setScreen('games')}
+      />
+    );
+  }
+
+  if (screen === 'seep') {
+    return (
+      <Seep
         initialName={name || (auth.status === 'signed_in' ? auth.profile.display_name : '')}
         initialCode={code}
         playSound={playUiSound}

@@ -104,7 +104,7 @@ export const api = {
   socialInvites: () => q('/social/invites'),
   sendRoomInvite: (
     recipient_id: string,
-    game_type: 'bluff' | 'teen_patti' | 'drawing_guess',
+    game_type: 'bluff' | 'teen_patti' | 'drawing_guess' | 'seep',
     room_code: string,
   ) => post('/social/invites', { recipient_id, game_type, room_code }),
   respondRoomInvite: (inviteId: string, accept: boolean) =>
@@ -160,4 +160,33 @@ export const api = {
     post(`/drawing-guess/rooms/${gameId}/chat`, { text }),
   drawingRate: (gameId: string, rating: number) =>
     post(`/drawing-guess/rooms/${gameId}/rate`, { rating }),
+  seepCreate: (player_name: string) =>
+    post('/seep/rooms', { player_name }),
+  seepJoin: (gameId: string, player_name: string) =>
+    post(`/seep/rooms/${gameId}/join`, { player_name }),
+  seepSpectate: (gameId: string) =>
+    post(`/seep/rooms/${gameId}/spectate`, {}),
+  seepLeaveSpectating: (gameId: string) =>
+    post(`/seep/rooms/${gameId}/spectate/leave`, {}),
+  seepRoom: (gameId: string) => q(`/seep/rooms/${gameId}`),
+  seepState: (gameId: string) => q(`/seep/rooms/${gameId}/state`),
+  seepStart: (gameId: string, mode: '1v1' | '2v2') =>
+    post(`/seep/rooms/${gameId}/start`, { mode }),
+  seepBid: (gameId: string, bid_value: number) =>
+    post(`/seep/rooms/${gameId}/bid`, { bid_value }),
+  seepAction: (
+    gameId: string,
+    action: 'capture' | 'build' | 'break' | 'throw',
+    card: string,
+    floor_ids: string[],
+    house_value?: number,
+  ) => post(`/seep/rooms/${gameId}/action`, { action, card, floor_ids, house_value }),
+  seepNextDeal: (gameId: string) =>
+    post(`/seep/rooms/${gameId}/next-deal`, {}),
+  seepChat: (gameId: string, text: string) =>
+    post(`/seep/rooms/${gameId}/chat`, { text }),
+  seepEmote: (gameId: string, emote: string) =>
+    post(`/seep/rooms/${gameId}/emote`, { emote }),
+  seepDialogue: (gameId: string, message: unknown) =>
+    post(`/seep/rooms/${gameId}/dialogue`, message),
 };

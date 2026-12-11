@@ -22,6 +22,33 @@ class TeenPattiStartRequest(ActionRequest):
     hands: Literal[3, 5, 10] = 5
 
 
+class SeepStartRequest(ActionRequest):
+    mode: Literal["1v1", "2v2"]
+
+
+class SeepBidRequest(ActionRequest):
+    bid_value: int = Field(ge=9, le=13)
+
+
+class SeepActionRequest(ActionRequest):
+    action: Literal["capture", "build", "break", "throw"]
+    card: str = Field(min_length=2, max_length=3)
+    floor_ids: list[str] = Field(default_factory=list, max_length=52)
+    house_value: int | None = Field(default=None, ge=9, le=13)
+
+
+class SeepChatRequest(ActionRequest):
+    text: str = Field(min_length=1, max_length=120)
+
+    @field_validator("text")
+    @classmethod
+    def normalize_text(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Enter a chat message.")
+        return value
+
+
 class DrawingGuessRequest(StrictRequest):
     guess: str = Field(min_length=1, max_length=100)
 
@@ -84,7 +111,7 @@ class FriendCodeRequest(ActionRequest):
 
 class GameInviteRequest(ActionRequest):
     recipient_id: str = Field(min_length=1, max_length=36)
-    game_type: Literal["bluff", "teen_patti", "drawing_guess"]
+    game_type: Literal["bluff", "teen_patti", "drawing_guess", "seep"]
     room_code: str = Field(min_length=5, max_length=12)
 
     @field_validator("room_code")

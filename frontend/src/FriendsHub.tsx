@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api } from './api';
 
-type GameType = 'bluff' | 'teen_patti' | 'drawing_guess';
+type GameType = 'bluff' | 'teen_patti' | 'drawing_guess' | 'seep';
 type Props = {
   onBack: () => void;
   onEnterRoom: (gameType: GameType, roomCode: string) => void;

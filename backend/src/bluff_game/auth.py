@@ -278,6 +278,19 @@ class AuthService:
                 ][:1]
                 for match in drawing_matches
             )
+            seep_matches = [match for match in matches if match.game_type == "seep"]
+            seep_wins = sum(
+                json.loads(match.game_data_json or "{}").get("winner_team")
+                == next(
+                    (
+                        player.get("team")
+                        for player in json.loads(match.game_data_json or "{}").get("players", [])
+                        if player.get("user_id") == user_id
+                    ),
+                    None,
+                )
+                for match in seep_matches
+            )
             bluff_wins = 0
             for match in matches:
                 if match.game_type != "bluff":
@@ -325,6 +338,8 @@ class AuthService:
                     "teen_patti_games": teen_patti_matches,
                     "drawing_guess_games": len(drawing_matches),
                     "drawing_guess_wins": drawing_wins,
+                    "seep_games": len(seep_matches),
+                    "seep_wins": seep_wins,
                     "teen_patti_wins": teen_patti_wins,
                     "teen_patti_top_ups": sum(
                         row.get("top_ups", 0) for row in own_rows
@@ -510,7 +525,7 @@ class AuthService:
         game_type: str,
         room_code: str,
     ):
-        if game_type not in {"bluff", "teen_patti", "drawing_guess"}:
+        if game_type not in {"bluff", "teen_patti", "drawing_guess", "seep"}:
             raise ValueError("Unsupported game type.")
         with self.sessions.begin() as session:
             user_low, user_high = self._friend_pair(sender_id, recipient_id)

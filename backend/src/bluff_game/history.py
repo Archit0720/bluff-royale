@@ -380,6 +380,58 @@ class History:
                 session.add(MatchParticipation(match_id=match.id, user_id=user_id))
         room.history_saved = True
 
+    def save_seep_match(self, room):
+        if room.history_saved:
+            return
+        game = room.game
+        ordered_players = sorted(
+            enumerate(room.players),
+            key=lambda item: (
+                game.team_scores[game._team(item[0])],
+                -item[0],
+            ),
+            reverse=True,
+        )
+        players_data = [
+            {
+                "id": player.id,
+                "user_id": room.seat_users[player.id],
+                "name": player.name,
+                "team": game._team(index),
+                "score": game.team_scores[game._team(index)],
+                "winner": game._team(index) == game.winner_team,
+            }
+            for index, player in enumerate(room.players)
+        ]
+        data = {
+            "mode": room.mode,
+            "winner_team": game.winner_team,
+            "team_scores": game.team_scores,
+            "deals_played": game.hand_number,
+            "deal_history": game.deal_history,
+            "players": players_data,
+        }
+        with self.Session.begin() as session:
+            match = Match(
+                room_code=room.id,
+                started_at=datetime.fromtimestamp(room.started_at, tz=timezone.utc),
+                finished_at=datetime.now(timezone.utc),
+                players_json=json.dumps(
+                    [
+                        {"id": player.id, "name": player.name, "user_id": room.seat_users[player.id]}
+                        for player in room.players
+                    ]
+                ),
+                standings_json=json.dumps([player.id for _, player in ordered_players]),
+                game_type="seep",
+                game_data_json=json.dumps(data),
+            )
+            session.add(match)
+            session.flush()
+            for user_id in set(room.seat_users.values()):
+                session.add(MatchParticipation(match_id=match.id, user_id=user_id))
+        room.history_saved = True
+
     def by_user(self, user_id, limit=20):
         with self.Session() as session:
             rows = session.scalars(

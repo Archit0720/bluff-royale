@@ -18,8 +18,10 @@ from bluff_game.api.manager import Manager
 from bluff_game.api.routes import router as game_router
 from bluff_game.api.teen_patti_manager import TeenPattiManager
 from bluff_game.api.drawing_manager import DrawingManager
+from bluff_game.api.seep_manager import SeepManager
 from bluff_game.api.teen_patti_routes import router as teen_patti_router
 from bluff_game.api.drawing_routes import router as drawing_router
+from bluff_game.api.seep_routes import router as seep_router
 from bluff_game.api.social_routes import router as social_router
 from bluff_game.config import TURN_SECONDS
 from bluff_game.game import BluffGame
@@ -40,9 +42,11 @@ def build_client(path, monkeypatch):
     app.state.manager = Manager(store, history)
     app.state.teen_patti_manager = TeenPattiManager(store, history)
     app.state.drawing_manager = DrawingManager(store, history)
+    app.state.seep_manager = SeepManager(store, history)
     app.include_router(game_router)
     app.include_router(teen_patti_router)
     app.include_router(drawing_router)
+    app.include_router(seep_router)
     app.include_router(social_router)
     app.include_router(auth_router)
 
@@ -1427,3 +1431,137 @@ def test_friends_and_room_invites_are_private_and_actionable(
         and invite["room_code"] == teen_room["game_id"]
         for invite in teen_inbox
     )
+    seep_room = host.post(
+        "/seep/rooms",
+        json={"player_name": "Host"},
+        headers={"Origin": ORIGIN},
+    ).json()
+    seep_invite = host.post(
+        "/social/invites",
+        json={
+            "recipient_id": friend_id,
+            "game_type": "seep",
+            "room_code": seep_room["game_id"],
+        },
+        headers={"Origin": ORIGIN},
+    )
+    assert seep_invite.status_code == 200
+
+
+def test_seep_room_modes_spectating_bidding_and_chat(monkeypatch, tmp_path):
+    host, history = build_client(tmp_path / "seep-api.sqlite", monkeypatch)
+    guest = TestClient(host.app)
+    spectator = TestClient(host.app)
+    sign_in(host, "seep-host", "seep-host@example.test")
+    sign_in(guest, "seep-guest", "seep-guest@example.test")
+    sign_in(spectator, "seep-spectator", "seep-spectator@example.test")
+
+    created = host.post(
+        "/seep/rooms",
+        json={"player_name": "Host"},
+        headers={"Origin": ORIGIN},
+    )
+    assert created.status_code == 200
+    room_id = created.json()["game_id"]
+    joined = guest.post(
+        f"/seep/rooms/{room_id}/join",
+        json={"player_name": "Guest"},
+        headers={"Origin": ORIGIN},
+    )
+    assert joined.status_code == 200
+    assert host.post(
+        f"/seep/rooms/{room_id}/start",
+        json={"mode": "2v2"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 409
+    assert spectator.post(
+        f"/seep/rooms/{room_id}/spectate",
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    public_room = spectator.get(f"/seep/rooms/{room_id}").json()
+    assert public_room["is_spectator"] is True
+    assert len(public_room["spectators"]) == 1
+    assert host.post(
+        f"/seep/rooms/{room_id}/start",
+        json={"mode": "1v1"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+
+    clients = {
+        created.json()["player_id"]: host,
+        joined.json()["player_id"]: guest,
+    }
+    spectator_state = spectator.get(f"/seep/rooms/{room_id}/state").json()
+    assert spectator_state["status"] == "bidding"
+    assert spectator_state["is_spectator"] is True
+    assert spectator_state["your_hand"] is None
+    assert spectator_state["available_actions"] == []
+    bidder_client = clients[spectator_state["bidder_id"]]
+    bidder_state = bidder_client.get(f"/seep/rooms/{room_id}/state").json()
+    bid = bidder_state["bid_options"][0]
+    assert bidder_client.post(
+        f"/seep/rooms/{room_id}/bid",
+        json={"bid_value": bid},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    opening_state = bidder_client.get(f"/seep/rooms/{room_id}/state").json()
+    rank_for_bid = {11: "J", 12: "Q", 13: "K"}.get(bid, str(bid))
+    bid_card = next(card for card in opening_state["your_hand"] if card[:-1] == rank_for_bid)
+    seep_room = host.app.state.seep_manager.store.data[f"seep:{room_id}"]
+    seep_room.game.floor = ["AC", "AD", "AH", "AS"]
+    seep_room.game.current_player.cards = [bid_card, "2C", "3D", "4H"]
+    assert bidder_client.post(
+        f"/seep/rooms/{room_id}/action",
+        json={"action": "throw", "card": bid_card, "floor_ids": []},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    playing_state = host.get(f"/seep/rooms/{room_id}/state").json()
+    assert playing_state["status"] == "playing"
+    assert all("card" not in event for event in playing_state["recent_events"])
+
+    assert spectator.post(
+        f"/seep/rooms/{room_id}/chat",
+        json={"text": "Watching the floor"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    watched = spectator.get(f"/seep/rooms/{room_id}/state").json()
+    assert any(
+        event.get("player_name") == "Player"
+        and event.get("custom_text") == "Watching the floor"
+        for event in watched["recent_emotes"]
+    )
+    assert spectator.post(
+        f"/seep/rooms/{room_id}/action",
+        json={"action": "throw", "card": "2C", "floor_ids": []},
+        headers={"Origin": ORIGIN},
+    ).status_code == 403
+
+    room = host.app.state.seep_manager.store.data[f"seep:{room_id}"]
+    game = room.game
+    winner_index = next(index for index in range(len(game.players)) if index % 2 == 0)
+    winner = game.players[winner_index]
+    for player in game.players:
+        player.cards = []
+    winner.cards = ["2C"]
+    game.floor = []
+    game.houses = []
+    game.current_player_index = winner_index
+    game.team_scores = {0: 100, 1: 0}
+    winner_user_id = room.seat_users[winner.id]
+    completed = asyncio.run(
+        host.app.state.seep_manager.act(
+            room_id,
+            winner_user_id,
+            "throw",
+            "2C",
+        )
+    )
+    assert completed.status == "finished"
+    saved_match = history.by_user(winner_user_id)[0]
+    assert saved_match["game_type"] == "seep"
+    assert saved_match["game_data"]["winner_team"] == 0
+    assert saved_match["my_game_data"]["team"] == 0
+    winner_client = host if winner_user_id == host.app.state.auth.identity_for_token(host.cookies.get("bluff_session")).user_id else guest
+    winner_stats = winner_client.get("/auth/me/profile").json()["stats"]
+    assert winner_stats["seep_games"] == 1
+    assert winner_stats["seep_wins"] == 1

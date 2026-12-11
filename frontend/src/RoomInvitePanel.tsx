@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 
 type Props = {
-  gameType: 'bluff' | 'teen_patti' | 'drawing_guess';
+  gameType: 'bluff' | 'teen_patti' | 'drawing_guess' | 'seep';
   roomCode: string;
 };
 
@@ -32,7 +32,7 @@ export default function RoomInvitePanel({ gameType, roomCode }: Props) {
     try {
       if (navigator.share) {
         await navigator.share({
-          title: `Join my ${gameType === 'teen_patti' ? 'Teen Patti' : gameType === 'drawing_guess' ? 'Draw & Guess' : 'Bluff'} room on PlayAdda`,
+          title: `Join my ${gameType === 'teen_patti' ? 'Teen Patti' : gameType === 'drawing_guess' ? 'Draw & Guess' : gameType === 'seep' ? 'Seep' : 'Bluff'} room on PlayAdda`,
           text: `Room code: ${roomCode}`,
           url: url.toString(),
         });

@@ -1,0 +1,437 @@
+import random
+import time
+from dataclasses import dataclass, field
+
+RANKS = ("A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K")
+SUITS = ("C", "D", "H", "S")
+RANK_VALUE = {rank: value for value, rank in enumerate(RANKS, 1)}
+RANK_VALUE.update({"J": 11, "Q": 12, "K": 13})
+
+
+def card_value(card):
+    return RANK_VALUE[card[:-1]]
+
+
+def card_points(card):
+    value = card_value(card)
+    if card.endswith("S"):
+        return value
+    if card[:-1] == "A":
+        return 1
+    if card == "10D":
+        return 6
+    return 0
+
+
+@dataclass
+class SeepPlayer:
+    id: str
+    name: str
+    cards: list[str] = field(default_factory=list)
+    captured: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SeepGame:
+    players: list[SeepPlayer]
+    mode: str
+    status: str = "waiting"
+    floor: list[str] = field(default_factory=list)
+    houses: list[dict] = field(default_factory=list)
+    team_scores: dict[int, int] = field(default_factory=dict)
+    hand_scores: dict[int, int] = field(default_factory=dict)
+    team_captures: dict[int, list[str]] = field(default_factory=dict)
+    current_player_index: int = 0
+    bidder_index: int = 0
+    dealer_index: int = 0
+    bid_value: int | None = None
+    pending_deck: list[str] = field(default_factory=list)
+    deck_cursor: int = 0
+    last_capturing_team: int | None = None
+    sweeps: list[dict] = field(default_factory=list)
+    hand_number: int = 0
+    winner_team: int | None = None
+    event_log: list[dict] = field(default_factory=list)
+    deal_history: list[dict] = field(default_factory=list)
+    started_at: float = 0
+    plays_this_deal: int = 0
+
+    def start(self, seed=None):
+        if self.mode not in ("1v1", "2v2"):
+            raise ValueError("Choose either 1v1 or 2v2.")
+        expected = 2 if self.mode == "1v1" else 4
+        if len(self.players) != expected:
+            raise ValueError(f"Seep {self.mode} requires exactly {expected} players.")
+        self.team_scores = {0: 0, 1: 0}
+        self.started_at = time.time()
+        self.event_log.clear()
+        self.deal_history.clear()
+        self.dealer_index = random.Random(seed).randrange(len(self.players)) if seed is not None else random.randrange(len(self.players))
+        self._start_deal(seed)
+
+    def _team(self, player_index):
+        return player_index % 2
+
+    def _start_deal(self, seed=None):
+        rng = random.Random(seed + self.hand_number if seed is not None else None)
+        while True:
+            deck = [f"{rank}{suit}" for suit in SUITS for rank in RANKS]
+            rng.shuffle(deck)
+            bidder_index = (self.dealer_index + 1) % len(self.players)
+            initial_hand = deck[:4]
+            if any(card_value(card) >= 9 for card in initial_hand):
+                break
+
+        self.hand_number += 1
+        self.bidder_index = bidder_index
+        self.current_player_index = bidder_index
+        self.bid_value = None
+        self.floor = deck[4:8]
+        self.houses = []
+        self.team_captures = {0: [], 1: []}
+        self.hand_scores = {0: 0, 1: 0}
+        self.sweeps = []
+        self.last_capturing_team = None
+        self.plays_this_deal = 0
+        self.pending_deck = deck
+        self.deck_cursor = 8
+        for player in self.players:
+            player.cards = []
+            player.captured = []
+        self.players[bidder_index].cards = list(initial_hand)
+        self.status = "bidding"
+        self._record("deal", player_id=self.players[bidder_index].id, hand=self.hand_number)
+
+    def bid(self, player_id, value):
+        if self.status != "bidding":
+            raise RuntimeError("The opening bid is not active.")
+        player = self.current_player
+        if player.id != player_id:
+            raise PermissionError("Only the opening player can bid.")
+        if type(value) is not int or not 9 <= value <= 13:
+            raise ValueError("The opening bid must be from 9 to 13.")
+        if not any(card_value(card) == value for card in player.cards):
+            raise ValueError("You can only bid a value present in your hand.")
+        self.bid_value = value
+        self.status = "opening"
+        self._record("bid", player_id=player.id, value=value)
+
+    def act(self, player_id, action, card, floor_ids=None, house_value=None):
+        if self.status not in ("opening", "playing"):
+            raise RuntimeError("There is no active Seep turn.")
+        player = self.current_player
+        if player.id != player_id:
+            raise PermissionError("It is not your turn.")
+        if card not in player.cards:
+            raise ValueError("Choose a card from your hand.")
+        floor_ids = list(floor_ids or [])
+        if len(floor_ids) != len(set(floor_ids)):
+            raise ValueError("A table card can only be selected once.")
+        is_opening = self.status == "opening"
+        value = card_value(card)
+
+        if is_opening:
+            if value != self.bid_value and action != "build":
+                raise ValueError("Your opening play must use the value you bid.")
+            if action == "capture":
+                self._capture(player, card, floor_ids, required_value=self.bid_value)
+            elif action == "build":
+                if not any(card_value(item) == self.bid_value for item in player.cards if item != card):
+                    raise ValueError("Keep a card matching your house value in hand.")
+                self._build(player, card, floor_ids, self.bid_value)
+            elif action == "throw":
+                if floor_ids or value != self.bid_value:
+                    raise ValueError("Throw a single card matching your bid.")
+                if self._has_capture(value) or self._can_build_house(player, self.bid_value):
+                    raise ValueError("Capture or build your bid when the floor allows it.")
+                player.cards.remove(card)
+                self.floor.append(card)
+            else:
+                raise ValueError("Choose capture, build, or throw for your opening play.")
+            self.plays_this_deal += 1
+            self.status = "playing"
+            self._deal_remaining_cards()
+            self.current_player_index = (self.bidder_index + 1) % len(self.players)
+            self._advance_if_empty()
+            self._record("opening_play", player_id=player.id, action=action)
+            return
+
+        if action == "capture":
+            self._capture(player, card, floor_ids)
+        elif action == "build":
+            self._build(player, card, floor_ids, house_value)
+        elif action == "break":
+            self._break_house(player, card, floor_ids, house_value)
+        elif action == "throw":
+            if floor_ids:
+                raise ValueError("A throw cannot include table cards.")
+            if self._has_capture(value):
+                raise ValueError("You must capture when your card can take from the floor.")
+            player.cards.remove(card)
+            self.floor.append(card)
+        else:
+            raise ValueError("Choose capture, build, or throw.")
+
+        self.plays_this_deal += 1
+        self._record(action, player_id=player.id)
+        self._advance_turn()
+
+    def _deal_remaining_cards(self):
+        if self.mode == "2v2":
+            for offset in range(len(self.players)):
+                player = self.players[(self.bidder_index + offset) % len(self.players)]
+                count = 8 if player.id == self.players[self.bidder_index].id else 12
+                player.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + count])
+                self.deck_cursor += count
+        else:
+            bidder = self.players[self.bidder_index]
+            other = self.players[(self.bidder_index + 1) % 2]
+            bidder.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 20])
+            self.deck_cursor += 20
+            other.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 24])
+            self.deck_cursor += 24
+        self.pending_deck = []
+
+    def _selected_floor(self, floor_ids):
+        if not floor_ids:
+            raise ValueError("Select one or more cards or houses from the floor.")
+        houses = {house["id"]: house for house in self.houses}
+        selected_houses = [houses[item] for item in floor_ids if item in houses]
+        selected_cards = [item for item in floor_ids if item in self.floor]
+        if len(selected_houses) + len(selected_cards) != len(floor_ids):
+            raise ValueError("One or more selected floor items are no longer available.")
+        return selected_houses, selected_cards
+
+    def _capture(self, player, card, floor_ids, required_value=None):
+        selected_houses, selected_cards = self._selected_floor(floor_ids)
+        value = card_value(card)
+        if required_value is not None and value != required_value:
+            raise ValueError("Play a card matching your opening bid.")
+        if selected_houses:
+            if len(selected_houses) != 1 or selected_cards:
+                raise ValueError("Capture one matching house at a time.")
+            house = selected_houses[0]
+            if house["value"] != value:
+                raise ValueError("Play a card matching the house value.")
+            captured = list(house["cards"])
+            self.houses.remove(house)
+        else:
+            if sum(card_value(item) for item in selected_cards) != value:
+                raise ValueError("Selected floor cards must add up to the card you play.")
+            captured = list(selected_cards)
+            for item in selected_cards:
+                self.floor.remove(item)
+        player.cards.remove(card)
+        captured.append(card)
+        team = self._team(self.players.index(player))
+        player.captured.extend(captured)
+        self.team_captures[team].extend(captured)
+        self.last_capturing_team = team
+        if not self.floor and not self.houses:
+            is_last_play = not any(item.cards for item in self.players)
+            bonus = 0 if is_last_play else 25 if self.plays_this_deal == 0 else 50
+            if bonus:
+                self.sweeps.append({"team": team, "player_id": player.id, "bonus": bonus})
+            self._record("seep", player_id=player.id, bonus=bonus)
+
+    def _build(self, player, card, floor_ids, house_value):
+        if house_value is None or type(house_value) is not int or not 9 <= house_value <= 13:
+            raise ValueError("Choose a house value from 9 to 13.")
+        selected_houses, selected_cards = self._selected_floor(floor_ids)
+        if selected_houses:
+            raise ValueError("Build with loose floor cards, not an existing house.")
+        if not selected_cards:
+            raise ValueError("A house needs at least one card from the floor.")
+        if card_value(card) + sum(card_value(item) for item in selected_cards) != house_value:
+            raise ValueError("The played card and selected floor cards must add up to the house value.")
+        if not any(card_value(item) == house_value for item in player.cards if item != card):
+            raise ValueError("Keep a card matching the house value in your hand.")
+        if self._has_capture(card_value(card)) and self.status == "playing":
+            raise ValueError("You must capture when your card can take from the floor.")
+        player.cards.remove(card)
+        for item in selected_cards:
+            self.floor.remove(item)
+        built_cards = [card, *selected_cards]
+        team = self._team(self.players.index(player))
+        house = next((item for item in self.houses if item["value"] == house_value), None)
+        if house is None:
+            house = {
+                "id": f"house-{self.hand_number}-{len(self.houses) + 1}",
+                "value": house_value,
+                "cards": [],
+                "owners": [team],
+                "cemented": False,
+            }
+            self.houses.append(house)
+        else:
+            house["cemented"] = True
+            if team not in house["owners"]:
+                house["owners"].append(team)
+        house["cards"].extend(built_cards)
+
+    def _break_house(self, player, card, floor_ids, house_value):
+        selected_houses, selected_cards = self._selected_floor(floor_ids)
+        if len(selected_houses) != 1 or selected_cards:
+            raise ValueError("Select one ordinary house to break.")
+        house = selected_houses[0]
+        team = self._team(self.players.index(player))
+        if house["cemented"]:
+            raise ValueError("A cemented house cannot be broken.")
+        if team in house["owners"]:
+            raise ValueError("You cannot break your own team’s house.")
+        if self._has_capture(card_value(card)):
+            raise ValueError("You must capture when your card can take from the floor.")
+        new_value = house["value"] + card_value(card)
+        if new_value != house_value or not 9 <= new_value <= 13:
+            raise ValueError("The played card must raise the house to a value from 9 to 13.")
+        if not any(card_value(item) == new_value for item in player.cards if item != card):
+            raise ValueError("Keep a card matching the new house value in your hand.")
+        player.cards.remove(card)
+        merged_house = next(
+            (item for item in self.houses if item is not house and item["value"] == new_value),
+            None,
+        )
+        if merged_house:
+            merged_house["cards"].extend([*house["cards"], card])
+            merged_house["cemented"] = True
+            merged_house["owners"] = list(set(merged_house["owners"] + house["owners"] + [team]))
+            self.houses.remove(house)
+        else:
+            house["value"] = new_value
+            house["cards"].append(card)
+            house["owners"] = [team]
+
+    def _has_capture(self, value):
+        if any(house["value"] == value for house in self.houses):
+            return True
+        return self._sum_possible((card_value(card) for card in self.floor), value)
+
+    @staticmethod
+    def _sum_possible(values, target):
+        possible = {0}
+        for value in values:
+            possible |= {subtotal + value for subtotal in tuple(possible) if subtotal + value <= target}
+        return target in possible
+
+    def _can_build_house(self, player, house_value):
+        for card in player.cards:
+            if not any(
+                card_value(keeper) == house_value
+                for keeper in player.cards
+                if keeper != card
+            ):
+                continue
+            needed = house_value - card_value(card)
+            if needed > 0 and self._sum_possible(
+                (card_value(item) for item in self.floor),
+                needed,
+            ):
+                return True
+        return False
+
+    def _advance_turn(self):
+        if not any(player.cards for player in self.players):
+            self._finish_deal()
+            return
+        self.current_player_index = (self.current_player_index + 1) % len(self.players)
+        self._advance_if_empty()
+
+    def _advance_if_empty(self):
+        for offset in range(len(self.players)):
+            index = (self.current_player_index + offset) % len(self.players)
+            if self.players[index].cards:
+                self.current_player_index = index
+                return
+        self._finish_deal()
+
+    def _finish_deal(self):
+        if self.floor or self.houses:
+            team = self.last_capturing_team if self.last_capturing_team is not None else 0
+            leftovers = list(self.floor)
+            for house in self.houses:
+                leftovers.extend(house["cards"])
+            self.team_captures[team].extend(leftovers)
+            self.floor.clear()
+            self.houses.clear()
+        for team in (0, 1):
+            points = sum(card_points(card) for card in self.team_captures[team])
+            points += sum(sweep["bonus"] for sweep in self.sweeps if sweep["team"] == team)
+            self.hand_scores[team] = points
+            self.team_scores[team] += points
+        difference = self.team_scores[0] - self.team_scores[1]
+        self.winner_team = 0 if difference >= 100 else 1 if difference <= -100 else None
+        self.status = "finished" if self.winner_team is not None else "hand_complete"
+        self.deal_history.append({
+            "hand_number": self.hand_number,
+            "hand_scores": dict(self.hand_scores),
+            "deal_history": list(self.deal_history),
+            "team_scores": dict(self.team_scores),
+            "sweeps": list(self.sweeps),
+        })
+        self._record("hand_complete", scores=dict(self.hand_scores), totals=dict(self.team_scores))
+
+    def next_deal(self):
+        if self.status != "hand_complete":
+            raise RuntimeError("There is no completed Seep deal to advance from.")
+        if self.winner_team is not None:
+            raise RuntimeError("The Seep match is already finished.")
+        self.dealer_index = (self.dealer_index + 1) % len(self.players)
+        self._start_deal()
+
+    @property
+    def current_player(self):
+        return self.players[self.current_player_index]
+
+    def _record(self, event_type, **details):
+        self.event_log.append({"type": event_type, "at": time.time(), **details})
+
+    def public_state(self, player_id=None):
+        player = next((item for item in self.players if item.id == player_id), None)
+        if player_id is not None and player is None:
+            raise PermissionError("You are not a player at this Seep table.")
+        current = self.current_player if self.status in ("bidding", "opening", "playing") else None
+        available_actions = []
+        if player and current and current.id == player.id:
+            available_actions = ["bid"] if self.status == "bidding" else ["capture", "build", "throw"]
+        return {
+            "status": self.status,
+            "mode": self.mode,
+            "hand_number": self.hand_number,
+            "current_player_id": current.id if current else None,
+            "bidder_id": self.players[self.bidder_index].id,
+            "bid_value": self.bid_value,
+            "bid_options": (
+                sorted({card_value(card) for card in player.cards if card_value(card) >= 9})
+                if player and self.status == "bidding" and current and player.id == current.id
+                else []
+            ),
+            "your_hand": list(player.cards) if player else None,
+            "floor": [
+                {"id": card, "kind": "card", "card": card, "value": card_value(card)}
+                for card in self.floor
+            ] + [
+                {"id": house["id"], "kind": "house", **house}
+                for house in self.houses
+            ],
+            "players": [
+                {
+                    "id": item.id,
+                    "name": item.name,
+                    "team": self._team(index),
+                    "card_count": len(item.cards),
+                    "captured_count": len(item.captured),
+                    "is_current": bool(current and item.id == current.id),
+                }
+                for index, item in enumerate(self.players)
+            ],
+            "team_scores": dict(self.team_scores),
+            "hand_scores": dict(self.hand_scores),
+            "team_captures": {
+                team: {"count": len(cards), "points": sum(card_points(card) for card in cards)}
+                for team, cards in self.team_captures.items()
+            },
+            "sweeps": list(self.sweeps),
+            "winner_team": self.winner_team,
+            "available_actions": available_actions,
+            "recent_events": self.event_log[-16:],
+        }

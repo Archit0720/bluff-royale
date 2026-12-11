@@ -206,6 +206,58 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId"
     },
     {
+      "source": "/api/seep/rooms",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/join",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/join"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/spectate/leave",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/spectate/leave"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/spectate",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/spectate"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/start",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/start"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/state",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/state"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/bid",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/bid"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/action",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/action"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/next-deal",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/next-deal"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/chat",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/chat"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/emote",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/emote"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/dialogue",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/dialogue"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId"
+    },
+    {
       "source": "/api/social/me",
       "destination": "https://bluff-royale-kuuq.onrender.com/social/me"
     },
