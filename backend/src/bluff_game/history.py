@@ -119,6 +119,12 @@ class History:
                 )
                 connection.execute(
                     text(
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at "
+                        "DOUBLE PRECISION"
+                    )
+                )
+                connection.execute(
+                    text(
                         "ALTER TABLE users ADD COLUMN IF NOT EXISTS username "
                         "VARCHAR(24)"
                     )
@@ -175,6 +181,10 @@ class History:
                 if "banned_at" not in columns:
                     connection.execute(
                         text("ALTER TABLE users ADD COLUMN banned_at FLOAT")
+                    )
+                if "created_at" not in columns:
+                    connection.execute(
+                        text("ALTER TABLE users ADD COLUMN created_at FLOAT")
                     )
                 if "username" not in columns:
                     connection.execute(

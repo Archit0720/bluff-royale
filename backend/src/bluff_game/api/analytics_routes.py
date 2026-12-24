@@ -32,6 +32,18 @@ def summary(
     return request.app.state.history.analytics_summary()
 
 
+@router.get("/logs")
+def logs(
+    request: Request,
+    period: str = "today",
+    identity=Depends(current_identity),
+):
+    require_admin(request, identity)
+    if period not in {"today", "week", "month", "year"}:
+        period = "today"
+    return request.app.state.auth.admin_logs(period)
+
+
 @router.get("/announcements")
 def announcements(request: Request, identity=Depends(current_identity)):
     return request.app.state.auth.announcements_for_user(identity.user_id)

@@ -3,6 +3,7 @@ import json
 import secrets
 import time
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 from google.auth.exceptions import GoogleAuthError, TransportError
@@ -10,6 +11,7 @@ from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.id_token import verify_oauth2_token
 from sqlalchemy import (
     Float,
+    func,
     ForeignKey,
     String,
     UniqueConstraint,
@@ -22,11 +24,15 @@ from sqlalchemy import (
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column, sessionmaker
 
-from .history import Base, record_metric_with_session
+from .history import Base, DailyMetric, record_metric_with_session
 
 NONCE_TTL_SECONDS = 5 * 60
 SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
 FRIEND_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def period_days(period: str):
+    return {"today": 1, "week": 7, "month": 30, "year": 365}.get(period, 1)
 
 
 def new_friend_code():
@@ -53,6 +59,7 @@ class User(Base):
     )
     last_seen_at: Mapped[float | None] = mapped_column(Float, nullable=True)
     banned_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class FriendRequest(Base):
@@ -122,6 +129,13 @@ class Announcement(Base):
     pinned: Mapped[bool] = mapped_column(default=False, server_default="0")
     created_at: Mapped[float] = mapped_column(Float)
     expires_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class DailyActiveUser(Base):
+    __tablename__ = "daily_active_users"
+
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
 
 
 class AnnouncementRead(Base):
@@ -243,6 +257,7 @@ class AuthService:
                             ),
                             picture=picture,
                             friend_code=self._unused_friend_code(session),
+                            created_at=time.time(),
                         )
                         session.add(user)
                         session.flush()
@@ -572,6 +587,60 @@ class AuthService:
                 "created_at": item.created_at,
             }
 
+    def admin_logs(self, period: str = "today"):
+        now = time.time()
+        start = {
+            "today": now - 24 * 60 * 60,
+            "week": now - 7 * 24 * 60 * 60,
+            "month": now - 30 * 24 * 60 * 60,
+            "year": now - 365 * 24 * 60 * 60,
+        }.get(period, now - 24 * 60 * 60)
+        with self.sessions() as session:
+            users = session.scalars(
+                select(User)
+                .where(User.created_at.is_not(None), User.created_at >= start)
+                .order_by(User.created_at.desc())
+            ).all()
+            table = [
+                {
+                    "id": user.id,
+                    "username": user.username or user.display_name,
+                    "email": user.email,
+                    "registered_at": user.created_at,
+                    "last_seen_at": user.last_seen_at,
+                    "banned": user.banned_at is not None,
+                }
+                for user in users
+            ]
+            by_day = {}
+            for item in table:
+                day = datetime.fromtimestamp(item["registered_at"], timezone.utc).date().isoformat()
+                by_day[day] = by_day.get(day, 0) + 1
+            day_start = (date.today() - timedelta(days=period_days(period) - 1)).isoformat()
+            dau_rows = session.execute(
+                select(DailyActiveUser.day, func.count(DailyActiveUser.user_id))
+                .where(DailyActiveUser.day >= day_start)
+                .group_by(DailyActiveUser.day)
+            ).all()
+            dau_by_day = {row.day: row[1] for row in dau_rows}
+            dau_today = dau_by_day.get(date.today().isoformat(), 0)
+            active_window = session.scalar(
+                select(func.count(User.id)).where(User.last_seen_at >= now - 24 * 60 * 60)
+            ) or 0
+            return {
+                "period": period,
+                "registered_users": table,
+                "registration_counts": by_day,
+                "dau_today": dau_today,
+                "active_24h": active_window,
+                "dau_average": round(
+                    sum(dau_by_day.values()) / max(1, len(dau_by_day)),
+                    1,
+                ) if dau_by_day else 0,
+                "dau_by_day": dau_by_day,
+                "total_users": session.scalar(select(func.count(User.id))) or 0,
+            }
+
     def public_profile_for_user(self, user_id: str):
         with self.sessions() as session:
             user = session.get(User, user_id)
@@ -872,6 +941,10 @@ class AuthService:
             if user.banned_at is not None:
                 return None
             user.last_seen_at = now
+            session.flush()
+            today = date.today().isoformat()
+            if session.get(DailyActiveUser, (today, user_id)) is None:
+                session.add(DailyActiveUser(day=today, user_id=user_id))
             return Identity(user_id)
 
     def revoke(self, token: str | None):

@@ -2,9 +2,10 @@ from typing import Literal
 
 
 def clean_chat_text(value: str, limit: int, allow_empty: bool = False) -> str:
-    value = "".join(ch for ch in value.strip() if ch.isprintable())
+    value = value.strip().replace("\r", " ").replace("\n", " ")
+    value = "".join(ch for ch in value if ch.isprintable())
     value = " ".join(value.split())
-    value = value[:limit].replace("\r", " ").replace("\n", " ")
+    value = value[:limit]
     if not value and not allow_empty:
         raise ValueError("Enter a valid message.")
     return value

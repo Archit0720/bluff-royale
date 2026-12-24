@@ -1691,10 +1691,12 @@ def test_admin_is_immune_to_reports(monkeypatch, tmp_path):
     with history.Session.begin() as session:
         admin_user = session.scalar(select(User).where(User.google_sub == "admin-user"))
         reporter_user = session.scalar(select(User).where(User.google_sub == "reporter-user"))
+        admin_user_id = admin_user.id
+        reporter_user_id = reporter_user.id
 
     result = admin.report_player(
-        reporter_user.id,
-        admin_user.id,
+        reporter_user_id,
+        admin_user_id,
         "bluff",
         "ABCDE",
         "cheating",
@@ -1702,7 +1704,9 @@ def test_admin_is_immune_to_reports(monkeypatch, tmp_path):
     )
     assert result["immune"] is True
     assert result["banned"] is False
-    assert admin_user.banned_at is None
+    with history.Session.begin() as session:
+        reloaded_admin = session.get(User, admin_user_id)
+        assert reloaded_admin.banned_at is None
 
 
 def test_chat_text_is_cleaned(monkeypatch, tmp_path):

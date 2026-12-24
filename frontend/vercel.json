@@ -10,6 +10,10 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/analytics/visit"
     },
     {
+      "source": "/api/analytics/logs",
+      "destination": "https://bluff-royale-kuuq.onrender.com/analytics/logs"
+    },
+    {
       "source": "/api/analytics/summary",
       "destination": "https://bluff-royale-kuuq.onrender.com/analytics/summary"
     },

@@ -125,6 +125,8 @@ export const api = {
     post(`/social/invites/${inviteId}/respond`, { accept }),
   recordVisit: () => post('/analytics/visit', {}),
   analytics: () => q('/analytics/summary'),
+  adminLogs: (period: 'today' | 'week' | 'month' | 'year' = 'today') =>
+    q(`/analytics/logs?period=${period}`),
   announcements: () => q('/analytics/announcements'),
   readAnnouncements: () => post('/analytics/announcements/read', {}),
   createAnnouncement: (title: string, message: string, pinned = false) =>

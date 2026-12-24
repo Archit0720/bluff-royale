@@ -32,6 +32,7 @@ type Screen =
   | 'history'
   | 'announcements'
   | 'support'
+  | 'logs'
   | 'game-entry'
   | 'guide'
   | 'lobby'
@@ -224,6 +225,8 @@ function App() {
   const [announcementMessage, setAnnouncementMessage] = useState('');
   const [announcementPinned, setAnnouncementPinned] = useState(false);
   const [announcementSaving, setAnnouncementSaving] = useState(false);
+  const [logsPeriod, setLogsPeriod] = useState<'today' | 'week' | 'month' | 'year'>('today');
+  const [logsData, setLogsData] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [profileData, setProfileData] = useState<any>(null);
   const [profileName, setProfileName] = useState('');
@@ -605,6 +608,17 @@ function App() {
     }
   }
 
+  useEffect(() => {
+    if (screen !== 'logs' || auth.status !== 'signed_in') return;
+    let active = true;
+    api.adminLogs(logsPeriod).then((data) => {
+      if (active) setLogsData(data);
+    }).catch((cause) => {
+      if (active) setError(cause instanceof Error ? cause.message : 'Failed to load logs.');
+    });
+    return () => { active = false; };
+  }, [screen, logsPeriod, auth.status]);
+
   async function publishAnnouncement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (announcementSaving) return;
@@ -866,6 +880,14 @@ function App() {
               <svg className="announcement-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l8 4V6l-8 4H4Z"/><path d="M15 9.2c1.7.1 3 1.3 3 2.8s-1.3 2.7-3 2.8M7 14v4h3l1-1"/><circle cx="4" cy="12" r="1.8"/></svg>
               {unreadAnnouncements > 0 && <b>{unreadAnnouncements}</b>}
             </button>
+            {analyticsSummary && (
+              <button
+                className="home-support-button home-logs-button"
+                aria-label="Logs"
+                title="Admin logs"
+                onClick={() => setScreen('logs')}
+              ><span aria-hidden="true">▦</span></button>
+            )}
             <button
               className="home-support-button"
               aria-label="Support"
@@ -1072,6 +1094,57 @@ function App() {
               </article>
             )) : <div className="empty">No announcements yet.</div>}
           </div>
+          {error && <div className="err" role="alert">{error}</div>}
+        </section>
+      </main>
+    );
+  }
+
+  if (screen === 'logs') {
+    const chartEntries = Object.entries(logsData?.registration_counts || {}).sort(([a], [b]) => a.localeCompare(b));
+    const maxCount = Math.max(1, ...chartEntries.map(([, count]) => Number(count)));
+    return (
+      <main className="page logs-page">
+        {back}
+        <section className="logs-panel">
+          <span className="eyebrow">ADMIN · ACCOUNT LOGS</span>
+          <h2>SIGNUPS &amp; ACTIVITY</h2>
+          <nav className="logs-periods" aria-label="Log period">
+            {(['today', 'week', 'month', 'year'] as const).map((period) => (
+              <button key={period} className={logsPeriod === period ? 'active' : ''} onClick={() => setLogsPeriod(period)}>{period.toUpperCase()}</button>
+            ))}
+          </nav>
+          {logsData && (
+            <>
+              <div className="logs-kpis">
+                <article><small>REGISTERED</small><b>{logsData.registered_users?.length || 0}</b><span>{logsPeriod}</span></article>
+                <article><small>DAU TODAY</small><b>{logsData.dau_today || 0}</b><span>unique users</span></article>
+                <article><small>ACTIVE · 24H</small><b>{logsData.active_24h || 0}</b><span>unique users</span></article>
+                <article><small>DAU AVG</small><b>{logsData.dau_average || 0}</b><span>{logsPeriod}</span></article>
+                <article><small>TOTAL USERS</small><b>{logsData.total_users || 0}</b><span>accounts</span></article>
+              </div>
+              <div className="logs-chart">
+                <b>NEW REGISTRATIONS</b>
+                {chartEntries.length ? <div className="logs-bars">{chartEntries.map(([day, count]) => (
+                  <div key={day}><span style={{ height: `${Math.max(12, Number(count) / maxCount * 100)}%` }} /><small>{day.slice(5)}</small><em>{String(count)}</em></div>
+                ))}</div> : <p>No registrations in this period.</p>}
+              </div>
+              <div className="logs-dau-chart">
+                <b>DAILY ACTIVE USERS</b>
+                {Object.keys(logsData.dau_by_day || {}).length ? <div className="logs-bars">{Object.entries(logsData.dau_by_day).sort(([a], [b]) => a.localeCompare(b)).map(([day, count]) => (
+                  <div key={day}><span style={{ height: `${Math.max(12, Number(count) / Math.max(1, ...Object.values(logsData.dau_by_day as Record<string, number>)) * 100)}%` }} /><small>{day.slice(5)}</small><em>{String(count)}</em></div>
+                ))}</div> : <p>No active-user activity in this period.</p>}
+              </div>
+              <div className="logs-table-wrap">
+                <table className="logs-table">
+                  <thead><tr><th>USERNAME</th><th>EMAIL</th><th>REGISTERED</th><th>LAST SEEN</th><th>STATUS</th></tr></thead>
+                  <tbody>{logsData.registered_users?.map((user: any) => (
+                    <tr key={user.id}><td>{user.username}</td><td>{user.email}</td><td>{user.registered_at ? new Date(user.registered_at * 1000).toLocaleString() : '—'}</td><td>{user.last_seen_at ? new Date(user.last_seen_at * 1000).toLocaleString() : '—'}</td><td><span className={user.banned ? 'log-banned' : 'log-active'}>{user.banned ? 'BANNED' : 'ACTIVE'}</span></td></tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </>
+          )}
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>
