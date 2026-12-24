@@ -2,8 +2,11 @@ import os
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./bluff_history.db")
 ROOM_TTL_SECONDS = int(os.getenv("ROOM_TTL_SECONDS", "86400"))
-TURN_SECONDS = int(os.getenv("TURN_SECONDS", "25"))
-SEEP_TURN_SECONDS = int(os.getenv("SEEP_TURN_SECONDS", "45"))
+# Every game uses the same fixed 25-second turn clock. It is intentionally not
+# read from the environment so an old deployment variable cannot change it.
+TURN_SECONDS = 25
+SEEP_TURN_SECONDS = TURN_SECONDS
+TEEN_PATTI_TURN_SECONDS = TURN_SECONDS
 
 FRONTEND_URL = os.getenv(
     "FRONTEND_URL",

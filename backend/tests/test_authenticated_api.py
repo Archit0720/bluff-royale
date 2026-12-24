@@ -1635,7 +1635,12 @@ def test_seat_profile_and_friend_request_work_for_real_players(monkeypatch, tmp_
     assert request.json()["sent"] is True
 
 
-def test_quick_match_returns_real_plus_bot_bluff_room(monkeypatch, tmp_path):
+def _open_search_window(room):
+    room.bot_arrivals = [0.0, 0.0, 0.0, 0.0]
+    room.matchmaking_deadline = 0
+
+
+def test_quick_match_lobby_is_hostless_and_fills_with_bots(monkeypatch, tmp_path):
     client, _ = build_client(tmp_path / "quick-match.sqlite", monkeypatch)
     sign_in(client, "quick-player", "quick@example.test")
 
@@ -1646,24 +1651,109 @@ def test_quick_match_returns_real_plus_bot_bluff_room(monkeypatch, tmp_path):
     )
     assert matched.status_code == 200
     room_id = matched.json()["game_id"]
+    player_id = matched.json()["player_id"]
 
     room = client.get(f"/games/{room_id}").json()
-    assert room["matchmaking"] is True if "matchmaking" in room else True
-    assert len(room["players"]) == 2
-    assert sum(player["is_bot"] for player in room["players"]) == 1
+    assert room["matchmaking"] is True
+    assert room["is_host"] is False
+    assert room["search_seconds_left"] > 0
+    assert room["status"] == "waiting"
+
+    kick = client.post(
+        f"/games/{room_id}/players/{player_id}/kick",
+        json={},
+        headers={"Origin": ORIGIN},
+    )
+    assert kick.status_code == 403
+    start = client.post(f"/games/{room_id}/start", headers={"Origin": ORIGIN})
+    assert start.status_code == 403
 
     stored_room = client.app.state.manager.store.data[room_id]
-    stored_room.matchmaking_deadline = 0
+    _open_search_window(stored_room)
     lobby_poll = client.get(f"/games/{room_id}")
     assert lobby_poll.status_code == 200
     assert stored_room.game is not None, lobby_poll.json()
-    fallback = client.get(f"/games/{room_id}/state")
-    assert fallback.status_code == 200, fallback.json()
-    assert fallback.json()["status"] == "playing"
-    assert sum(player["is_bot"] for player in fallback.json()["players"]) == 1
+    state = client.get(f"/games/{room_id}/state")
+    assert state.status_code == 200, state.json()
+    assert state.json()["status"] == "playing"
+    bots = sum(player["is_bot"] for player in state.json()["players"])
+    assert 3 <= bots <= 4
+    assert state.json()["turn_limit_seconds"] == 25
+    names = [player["name"].casefold() for player in state.json()["players"]]
+    assert len(set(names)) == len(names)
 
 
-def test_ten_patti_quick_match_returns_real_plus_bot_room(monkeypatch, tmp_path):
+def test_bot_profile_card_is_complete(monkeypatch, tmp_path):
+    client, _ = build_client(tmp_path / "bot-profile.sqlite", monkeypatch)
+    sign_in(client, "profile-player", "profile@example.test")
+    matched = client.post(
+        "/games/matchmaking/quick",
+        json={"player_name": "Rahul07", "deck_count": 1},
+        headers={"Origin": ORIGIN},
+    ).json()
+    room_id = matched["game_id"]
+    stored_room = client.app.state.manager.store.data[room_id]
+    _open_search_window(stored_room)
+    client.get(f"/games/{room_id}")
+    bot_id = next(iter(stored_room.bot_players))
+    card = client.post(
+        "/social/seat/profile",
+        json={"game_type": "bluff", "room_code": room_id, "player_id": bot_id},
+        headers={"Origin": ORIGIN},
+    )
+    assert card.status_code == 200, card.json()
+    profile = card.json()
+    assert profile["display_name"] and profile["picture"] and profile["status"]
+    assert profile["stats"]["games_played"] > 0
+    assert profile["level"] >= 1 and profile["title"]
+    same_again = client.post(
+        "/social/seat/profile",
+        json={"game_type": "bluff", "room_code": room_id, "player_id": bot_id},
+        headers={"Origin": ORIGIN},
+    ).json()
+    assert same_again == profile
+    friend = client.post(
+        "/social/seat/friend",
+        json={"game_type": "bluff", "room_code": room_id, "player_id": bot_id},
+        headers={"Origin": ORIGIN},
+    )
+    assert friend.status_code == 409
+
+
+def test_bluff_bots_play_a_full_match(monkeypatch, tmp_path):
+    client, _ = build_client(tmp_path / "bot-match.sqlite", monkeypatch)
+    sign_in(client, "bot-match-player", "botmatch@example.test")
+    matched = client.post(
+        "/games/matchmaking/quick",
+        json={"player_name": "Rahul07", "deck_count": 1},
+        headers={"Origin": ORIGIN},
+    ).json()
+    room_id = matched["game_id"]
+    manager = client.app.state.manager
+    room = manager.store.data[room_id]
+    _open_search_window(room)
+    client.get(f"/games/{room_id}")
+    human_id = matched["player_id"]
+    for _ in range(4000):
+        if room.game.status.value == "finished":
+            break
+        room.bot_act_at = 0
+        current = room.game.current_player
+        if current.id == human_id:
+            actions = room.game.available_actions(human_id)
+            if "skip" in actions:
+                room.game.skip(human_id)
+            elif "close_round" in actions:
+                room.game.close_round(human_id)
+            else:
+                rank = room.game.current_rank or room.game.current_player.hand[0].rank
+                room.game.play(human_id, [0], None if room.game.current_rank else rank)
+            room.bot_act_at = None
+        client.get(f"/games/{room_id}/state")
+    assert room.game.status.value == "finished"
+
+
+def test_teen_patti_quick_match_adds_bots_and_runs_the_clock(monkeypatch, tmp_path):
     client, _ = build_client(tmp_path / "quick-tp.sqlite", monkeypatch)
     sign_in(client, "quick-tp-player", "quick-tp@example.test")
 
@@ -1675,9 +1765,97 @@ def test_ten_patti_quick_match_returns_real_plus_bot_room(monkeypatch, tmp_path)
     room_id = matched.json()["game_id"]
 
     room = client.get(f"/teen-patti/rooms/{room_id}").json()
-    assert room["matchmaking"] is True if "matchmaking" in room else True
-    assert len(room["players"]) == 2
-    assert sum(player["is_bot"] for player in room["players"]) == 1
+    assert room["matchmaking"] is True
+    assert room["is_host"] is False
+    start = client.post(
+        f"/teen-patti/rooms/{room_id}/start",
+        json={"hands": 5},
+        headers={"Origin": ORIGIN},
+    )
+    assert start.status_code == 403
+
+    stored = client.app.state.teen_patti_manager.store.data[f"teen-patti:{room_id}"]
+    _open_search_window(stored)
+    client.get(f"/teen-patti/rooms/{room_id}")
+    state = client.get(f"/teen-patti/rooms/{room_id}/state").json()
+    assert state["status"] == "playing"
+    assert state["turn_limit_seconds"] == 25
+    assert 0 < state["turn_seconds_left"] <= 25
+    assert 3 <= sum(item["is_bot"] for item in state["players"]) <= 4
+
+    human_id = matched.json()["player_id"]
+    for _ in range(800):
+        if stored.status != "playing":
+            break
+        stored.bot_act_at = 0
+        if stored.game.current_player.id == human_id and stored.game.pending_show is None:
+            stored.turn_deadline = 0
+        client.get(f"/teen-patti/rooms/{room_id}/state")
+    assert stored.status in ("hand_complete", "finished")
+
+
+def test_seep_quick_match_seats_bots_and_plays_on(monkeypatch, tmp_path):
+    client, _ = build_client(tmp_path / "quick-seep.sqlite", monkeypatch)
+    sign_in(client, "quick-seep-player", "quick-seep@example.test")
+    matched = client.post("/seep/rooms/matchmaking/quick", headers={"Origin": ORIGIN})
+    assert matched.status_code == 200
+    room_id = matched.json()["game_id"]
+    room = client.get(f"/seep/rooms/{room_id}").json()
+    assert room["matchmaking"] is True and room["is_host"] is False
+
+    stored = client.app.state.seep_manager.store.data[f"seep:{room_id}"]
+    _open_search_window(stored)
+    client.get(f"/seep/rooms/{room_id}")
+    state = client.get(f"/seep/rooms/{room_id}/state")
+    assert state.status_code == 200, state.json()
+    data = state.json()
+    assert data["status"] in ("bidding", "opening", "playing")
+    assert len(data["players"]) in (2, 4)
+    assert sum(item["is_bot"] for item in data["players"]) == len(data["players"]) - 1
+
+    game = stored.game
+    for _ in range(600):
+        if game.status in ("hand_complete", "finished"):
+            break
+        game.turn_started_at = 1
+        client.get(f"/seep/rooms/{room_id}/state")
+    assert game.status in ("hand_complete", "finished")
+
+
+def test_drawing_quick_match_bots_guess(monkeypatch, tmp_path):
+    client, _ = build_client(tmp_path / "quick-draw.sqlite", monkeypatch)
+    sign_in(client, "quick-draw-player", "quick-draw@example.test")
+    matched = client.post("/drawing-guess/rooms/matchmaking/quick", headers={"Origin": ORIGIN})
+    assert matched.status_code == 200
+    room_id = matched.json()["game_id"]
+    stored = client.app.state.drawing_manager.store.data[f"drawing-guess:{room_id}"]
+    _open_search_window(stored)
+    client.get(f"/drawing-guess/rooms/{room_id}")
+    state = client.get(f"/drawing-guess/rooms/{room_id}/state").json()
+    assert state["status"] == "choosing"
+    assert state["rounds_total"] >= 3
+    assert state["is_drawer"] is True
+    word = state["word_choices"][0]
+    chosen = client.post(
+        f"/drawing-guess/rooms/{room_id}/choose-word",
+        json={"word": word},
+        headers={"Origin": ORIGIN},
+    )
+    assert chosen.status_code == 200
+    stroke = {"points": [{"x": 0.1, "y": 0.1}, {"x": 0.6, "y": 0.6}], "color": "#112233", "width": 4}
+    for _ in range(3):
+        client.post(f"/drawing-guess/rooms/{room_id}/stroke", json=stroke, headers={"Origin": ORIGIN})
+    for entry in stored.bot_plan:
+        entry["at"] = 0
+    client.get(f"/drawing-guess/rooms/{room_id}/state")
+    state = client.get(f"/drawing-guess/rooms/{room_id}/state").json()
+    assert any(message["type"] in ("guess", "correct", "chat") for message in state["messages"])
+
+
+def test_all_games_share_a_25_second_turn_clock():
+    from bluff_game.config import SEEP_TURN_SECONDS, TEEN_PATTI_TURN_SECONDS
+
+    assert TURN_SECONDS == SEEP_TURN_SECONDS == TEEN_PATTI_TURN_SECONDS == 25
 
 
 def test_admin_is_immune_to_reports(monkeypatch, tmp_path):

@@ -56,7 +56,7 @@ class SeepGame:
     deal_history: list[dict] = field(default_factory=list)
     started_at: float = 0
     plays_this_deal: int = 0
-    turn_seconds: int = 45
+    turn_seconds: int = 25
     turn_started_at: float = 0
     last_move: dict | None = None
     move_seq: int = 0

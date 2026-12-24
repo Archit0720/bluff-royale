@@ -3,6 +3,8 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from ..config import TURN_SECONDS
+from ..matchmaking import lobby_fields
 from .auth_routes import current_identity
 from .schemas import (
     ActionRequest,
@@ -78,6 +80,8 @@ def state(room, player_id, presence):
     data.update(
         {
             "room_code": room.id,
+            "matchmaking": bool(getattr(room, "matchmaking", False)),
+            "turn_limit_seconds": TURN_SECONDS,
             "paused": room.paused,
             "paused_by": room.paused_by,
             "turn_seconds_left": (
@@ -134,9 +138,14 @@ async def room(
             "game_id": game_room.id,
             "status": game_room.status,
             "paused": game_room.paused,
-            "is_host": player is not None and game_room.creator_id == identity.user_id,
+            "is_host": (
+                player is not None
+                and not getattr(game_room, "matchmaking", False)
+                and game_room.creator_id == identity.user_id
+            ),
             "is_spectator": player is None,
             "deck_count": getattr(game_room, "deck_count", 1),
+            **lobby_fields(game_room, 8),
             "player_id": player.id if player else None,
             "players": [
                 {
@@ -418,7 +427,7 @@ async def challenge(
         if game_room.paused:
             raise RuntimeError("Game is paused.")
         result = active_game(game_room).challenge(player.id)
-        await service.action_done(game_room)
+        await service.action_done(game_room, result)
         data = asdict(result)
         data["revealed_cards"] = [str(card) for card in result.revealed_cards]
         return data

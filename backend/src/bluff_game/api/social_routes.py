@@ -2,6 +2,7 @@ import time
 
 from fastapi import APIRouter, Depends, Request
 
+from ..bot_identities import bot_public_profile
 from .auth_routes import current_identity
 from .routes import fail
 from .schemas import FriendCodeRequest, GameInviteRequest, PlayerReportRequest, RespondRequest, SeatRequest
@@ -9,29 +10,37 @@ from .schemas import FriendCodeRequest, GameInviteRequest, PlayerReportRequest, 
 router = APIRouter(prefix="/social", tags=["social"])
 
 
-async def resolve_seat_user(request: Request, body: SeatRequest, identity):
+async def resolve_seat(request: Request, body: SeatRequest, identity):
+    """-> (room, user_id of the seat, or None for a computer-controlled seat)."""
     if body.game_type == "bluff":
         room, _ = await request.app.state.manager.get_for_room_user(body.room_code, identity.user_id)
-        if body.player_id in getattr(room, "bot_players", set()):
-            raise ValueError("Bot profiles cannot receive friend requests or reports.")
     elif body.game_type == "teen_patti":
         room, _ = await request.app.state.teen_patti_manager.get_for_user(body.room_code, identity.user_id)
-        if body.player_id in getattr(room, "bot_players", set()):
-            raise ValueError("Bot profiles cannot receive friend requests or reports.")
     elif body.game_type == "drawing_guess":
         room, _ = await request.app.state.drawing_manager._get_for_room_user(body.room_code, identity.user_id)
     else:
-        room, _ = await request.app.state.seep_manager.get_for_user(body.room_code, identity.user_id)
+        room, _ = await request.app.state.seep_manager.get_for_room_user(body.room_code, identity.user_id)
 
+    if body.player_id in getattr(room, "bot_players", set()):
+        return room, None
     if body.player_id not in getattr(room, "seat_users", {}):
         raise KeyError("That player is not seated at this table.")
-    return room.seat_users[body.player_id]
+    return room, room.seat_users[body.player_id]
+
+
+async def resolve_seat_user(request: Request, body: SeatRequest, identity):
+    room, target_id = await resolve_seat(request, body, identity)
+    if target_id is None:
+        raise ValueError("This player can't receive friend requests or reports.")
+    return target_id
 
 
 @router.post("/seat/profile")
 async def seat_profile(body: SeatRequest, request: Request, identity=Depends(current_identity)):
     try:
-        target_id = await resolve_seat_user(request, body, identity)
+        room, target_id = await resolve_seat(request, body, identity)
+        if target_id is None:
+            return bot_public_profile(body.player_id, room.seat_profiles.get(body.player_id, {}))
         profile = request.app.state.auth.public_profile_for_user(target_id)
         if profile is None:
             raise KeyError("The player account was not found.")

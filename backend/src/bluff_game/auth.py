@@ -24,6 +24,7 @@ from sqlalchemy import (
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column, sessionmaker
 
+from .bot_identities import level_for_games, title_for_level
 from .history import Base, DailyMetric, record_metric_with_session
 
 NONCE_TTL_SECONDS = 5 * 60
@@ -653,10 +654,22 @@ class AuthService:
                 "picture": user.picture,
                 "status": user.status,
             }
+            created_at = user.created_at
             session.close()
         full_profile = self.account_profile(user_id)
         if full_profile is not None:
-            public["stats"] = full_profile["stats"]
+            stats = full_profile["stats"]
+            public["stats"] = stats
+            wins = sum(stats.get(key, 0) for key in (
+                "bluff_wins", "teen_patti_wins", "drawing_guess_wins", "seep_wins",
+            ))
+            games = stats.get("games_played", 0)
+            level = level_for_games(games, wins)
+            public["level"] = level
+            public["title"] = title_for_level(level)
+            public["win_rate"] = round(100 * wins / games) if games else 0
+            if created_at:
+                public["member_since"] = datetime.fromtimestamp(created_at, timezone.utc).date().isoformat()
         return public
 
     def send_friend_request_to_user(self, user_id: str, target_user_id: str):

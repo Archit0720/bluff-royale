@@ -39,6 +39,14 @@ def manager(request):
     return request.app.state.teen_patti_manager
 
 
+@router.post("/{gid}/leave")
+async def leave_lobby(gid: str, request: Request, identity=Depends(current_identity)):
+    try:
+        return await manager(request).leave_lobby(gid, identity.user_id)
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
 @router.post("")
 async def create_room(
     body: NameRequest,

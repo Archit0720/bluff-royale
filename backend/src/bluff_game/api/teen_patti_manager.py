@@ -2,20 +2,29 @@ import secrets
 import time
 from dataclasses import dataclass, field
 
-from ..config import ROOM_TTL_SECONDS
+from ..config import ROOM_TTL_SECONDS, TEEN_PATTI_TURN_SECONDS
 import random
 
 from ..bot_identities import bot_identity
+from ..bot_strategies import teen_patti_auto_action, teen_patti_decide, think_seconds
+from ..matchmaking import (
+    bot_reaction,
+    extend_for_human,
+    human_count,
+    lobby_fields,
+    open_search,
+    search_plan,
+)
 from ..teen_patti import (
     ANTE,
     MAX_PLAYERS,
-    hand_strength,
     STARTING_COINS,
     TeenPattiGame,
     TeenPattiPlayer,
 )
 
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+AUTO_NEXT_HAND_SECONDS = 9
 
 
 @dataclass
@@ -38,6 +47,10 @@ class TeenPattiRoom:
     matchmaking: bool = False
     matchmaking_deadline: float | None = None
     turn_deadline: float | None = None
+    matchmaking_started_at: float | None = None
+    bot_arrivals: list[float] = field(default_factory=list)
+    bot_act_at: float | None = None
+    turn_key: tuple | None = None
 
     @property
     def status(self):
@@ -96,76 +109,128 @@ class TeenPattiManager:
         await self.store.touch_presence(key, player.id)
         return room, player
 
-    async def apply_timeout(self, room):
-        if (
-            not room.game
-            and getattr(room, "matchmaking", False)
-            and getattr(room, "matchmaking_deadline", None) is not None
-            and time.time() >= room.matchmaking_deadline
-        ):
-            self._begin_match(room, room.hands_limit)
-            await self.save(room)
+    def _sync_clock(self, room, now=None):
+        """Reset the 25-second clock whenever the table state moves on."""
+        if room.game is None or room.status != "playing":
+            room.turn_key = None
+            room.turn_deadline = None
+            room.bot_act_at = None
             return
+        now = time.time() if now is None else now
+        key = (room.hands_played, len(room.game.event_log), room.game.status)
+        if key != getattr(room, "turn_key", None) or getattr(room, "turn_deadline", None) is None:
+            room.turn_key = key
+            room.turn_deadline = now + TEEN_PATTI_TURN_SECONDS
+            room.bot_act_at = None
+
+    def _actor(self, room):
+        game = room.game
+        if game.pending_show is not None:
+            target_id = game.pending_show["target_id"]
+            return next((item for item in game.players if item.id == target_id), None)
+        return game.current_player
+
+    async def apply_timeout(self, room):
+        now = time.time()
+        if not room.game and getattr(room, "matchmaking", False):
+            if self._sync_search(room):
+                await self.save(room)
+            return
+
+        if (
+            getattr(room, "matchmaking", False)
+            and room.status == "hand_complete"
+            and room.hand_completed_at
+            and now - room.hand_completed_at >= AUTO_NEXT_HAND_SECONDS
+        ):
+            async with self.store.room_lock(self._key(room.id)):
+                if room.status == "hand_complete":
+                    self._advance_after_hand(room)
+                    self._sync_clock(room)
+                    await self.save(room)
+            return
+
         if room.game is None or room.status != "playing":
             return
 
-        if getattr(room, "turn_deadline", None) is None:
-            room.turn_deadline = time.time() + 25
-        if time.time() < room.turn_deadline:
+        self._sync_clock(room, now)
+        actor = self._actor(room)
+        if actor is None:
             return
-        room.turn_deadline = time.time() + 25
-        await self.run_bot_turn(room)
+        bots = getattr(room, "bot_players", set())
+        if actor.id in bots:
+            if getattr(room, "bot_act_at", None) is None:
+                skill = room.seat_profiles.get(actor.id, {}).get("skill", "balanced")
+                room.bot_act_at = now + think_seconds(random, skill)
+            if now < room.bot_act_at:
+                return
+            await self.run_bot_turn(room, actor)
+            return
 
-    async def run_bot_turn(self, room):
+        if now < room.turn_deadline:
+            return
+        action = teen_patti_auto_action(room.game, actor)
+        if action is None:
+            room.turn_deadline = now + TEEN_PATTI_TURN_SECONDS
+            return
+        try:
+            room.game.act(actor.id, action)
+        except (ValueError, RuntimeError):
+            try:
+                room.game.act(actor.id, "fold")
+            except (ValueError, RuntimeError):
+                room.turn_deadline = now + TEEN_PATTI_TURN_SECONDS
+                return
+        if room.game.status == "finished":
+            self._finish_hand(room)
+        self._sync_clock(room)
+        await self.save(room)
+
+    async def run_bot_turn(self, room, actor=None):
         if room.game is None or room.status != "playing":
             return
         game = room.game
-
-        if game.pending_show is not None:
-            target = next((item for item in game.players if item.id == game.pending_show["target_id"]), None)
-            if target is None or target.id not in getattr(room, "bot_players", set()):
-                return
-            strength = hand_strength(target.cards)[0] if target.cards else 1
-            action = "decline_show" if strength < 4 and target.show_declines < 2 else "accept_show"
-            try:
-                game.act(target.id, action)
-            except (ValueError, RuntimeError):
-                return
-            await self.save(room)
+        player = actor or self._actor(room)
+        if player is None or player.id not in getattr(room, "bot_players", set()) or player.folded:
             return
-
-        player = game.current_player
-        if player.id not in getattr(room, "bot_players", set()) or player.folded:
-            return
-
-        strength = hand_strength(player.cards)[0] if player.cards else 1
-        actions = game._available_actions(player)
-        if not player.seen:
+        skill = room.seat_profiles.get(player.id, {}).get("skill", "balanced")
+        action = teen_patti_decide(game, player, skill, random)
+        done = None
+        for candidate in (action, "chaal", "accept_show", "fold"):
+            if candidate is None:
+                continue
             try:
-                game.act(player.id, "see")
-                player = game.current_player
-                if player.id not in getattr(room, "bot_players", set()):
-                    await self.save(room)
-                    return
-                actions = game._available_actions(player)
-                strength = hand_strength(player.cards)[0] if player.cards else 1
+                game.act(player.id, candidate)
+                done = candidate
+                break
             except (ValueError, RuntimeError):
-                pass
-
-        if "fold" in actions and strength <= 1 and random.random() < 0.72:
-            game.act(player.id, "fold")
-        elif "double" in actions and strength >= 4 and random.random() < 0.48:
-            game.act(player.id, "double")
-        elif "show" in actions and strength >= 5 and random.random() < 0.58:
-            game.act(player.id, "show")
-        elif "chaal" in actions:
-            game.act(player.id, "chaal")
-        elif "fold" in actions:
-            game.act(player.id, "fold")
-
+                continue
         if game.status == "finished":
             self._finish_hand(room)
+        self._sync_clock(room)
         await self.save(room)
+        await self._bot_chatter(room, player, done)
+
+    async def _bot_chatter(self, room, player, action):
+        game = room.game
+        mood = None
+        if game.status == "finished":
+            if game.winner_id == player.id and random.random() < 0.55:
+                mood = "win"
+            elif any(item.id in room.bot_players and item.id != game.winner_id for item in game.players) and random.random() < 0.3:
+                loser = next(item for item in game.players if item.id in room.bot_players and item.id != game.winner_id)
+                player = loser
+                mood = "lose"
+        elif action == "double" and random.random() < 0.3:
+            mood = "win"
+        elif action == "fold" and random.random() < 0.12:
+            mood = "lose"
+        elif random.random() < 0.04:
+            mood = "idle"
+        if mood:
+            await self.store.publish_emote(
+                self._key(room.id), bot_reaction(mood, player.id, player.name, random)
+            )
 
     async def create(self, user_id, player_name, profile=None):
         player_name = player_name.strip()
@@ -184,60 +249,103 @@ class TeenPattiManager:
         await self.store.touch_presence(self._key(room.id), player.id)
         return room, player
 
+    async def _lobby_alive(self, room):
+        presence = await self.store.room_presence(self._key(room.id))
+        bots = getattr(room, "bot_players", set())
+        return any(
+            presence.get(player.id, "online") != "left"
+            for player in room.players
+            if player.id not in bots
+        )
+
     async def quick_match(self, user_id, player_name, profile=None, hands=5):
         async with self.store.room_lock("matchmaking:teen-patti"):
-            matching = None
-            for room_id, room in list(getattr(self.store, "data", {}).items()):
+            now = time.time()
+            candidate = None
+            for room in list(getattr(self.store, "data", {}).values()):
+                if not isinstance(room, TeenPattiRoom) or not room.matchmaking or room.game is not None:
+                    continue
+                if user_id in room.seat_users.values():
+                    return room, self.player_for_user(room, user_id)
                 if (
-                    getattr(room, "matchmaking", False)
-                    and room.game is None
-                    and room.status == "waiting"
-                    and len(room.players) < 4
+                    candidate is None
+                    and now < (room.matchmaking_deadline or 0)
+                    and human_count(room) < MAX_PLAYERS
+                    and await self._lobby_alive(room)
                 ):
-                    matching = room
-                    break
+                    candidate = room
 
-            if matching is None:
-                matching, player = await self.create(user_id, player_name, profile)
-                matching.matchmaking = True
-                matching.matchmaking_deadline = time.time() + 5
-                identity = bot_identity(seed=matching.id)
-                bot = TeenPattiPlayer(
-                    secrets.token_urlsafe(12),
-                    identity["name"],
-                    is_bot=True,
-                    picture=identity["picture"],
-                )
-                matching.players.append(bot)
-                matching.bot_players.add(bot.id)
-                matching.seat_profiles[bot.id] = {
-                    "display_name": identity["name"],
-                    "picture": identity["picture"],
-                    "skill": identity["skill"],
-                }
-                await self.save(matching)
-                await self.store.touch_presence(self._key(matching.id), bot.id)
-                return matching, player
+            if candidate is None:
+                room, player = await self.create(user_id, player_name, profile)
+                open_search(room, now)
+                await self.save(room)
+                return room, player
 
-            if user_id in matching.seat_users.values():
-                return matching, self.player_for_user(matching, user_id)
-            if len(matching.players) >= 8:
-                raise ValueError("This matchmaking table is full.")
-            for bot_id in list(getattr(matching, "bot_players", set())):
-                bot = next((item for item in matching.players if item.id == bot_id), None)
-                if bot is not None:
-                    matching.players.remove(bot)
-                matching.bot_players.discard(bot_id)
-                matching.seat_profiles.pop(bot_id, None)
-            player = TeenPattiPlayer(secrets.token_urlsafe(12), player_name.strip())
-            matching.players.append(player)
-            matching.seat_users[player.id] = user_id
-            matching.seat_profiles[player.id] = profile or {}
-            await self.save(matching)
-            await self.store.touch_presence(self._key(matching.id), player.id)
-            self._begin_match(matching, hands)
-            await self.save(matching)
-            return matching, player
+            room = candidate
+            name = player_name.strip()
+            if any(item.name.casefold() == name.casefold() for item in room.players):
+                name = f"{name[:26]}_{secrets.randbelow(90) + 10}"
+            player = TeenPattiPlayer(secrets.token_urlsafe(12), name)
+            room.players.append(player)
+            room.seat_users[player.id] = user_id
+            room.seat_profiles[player.id] = profile or {}
+            extend_for_human(room, now)
+            await self.save(room)
+            await self.store.touch_presence(self._key(room.id), player.id)
+            return room, player
+
+    def _add_bot(self, room):
+        identity = bot_identity(
+            seed=f"{room.id}:{secrets.token_hex(3)}",
+            taken=[item.name for item in room.players],
+        )
+        bot = TeenPattiPlayer(
+            secrets.token_urlsafe(12), identity["name"], is_bot=True, picture=identity["picture"]
+        )
+        room.players.append(bot)
+        room.bot_players.add(bot.id)
+        room.seat_profiles[bot.id] = identity
+        return bot
+
+    def _sync_search(self, room):
+        if room.game is not None or not getattr(room, "matchmaking", False):
+            return False
+        wanted, target, closed = search_plan(room, MAX_PLAYERS)
+        changed = False
+        bots = [item for item in room.players if item.id in room.bot_players]
+        while len(bots) > target:
+            bot = bots.pop()
+            room.players.remove(bot)
+            room.bot_players.discard(bot.id)
+            room.seat_profiles.pop(bot.id, None)
+            changed = True
+        while len(bots) < wanted:
+            bots.append(self._add_bot(room))
+            changed = True
+        if closed and len(room.players) >= 2:
+            random.shuffle(room.players)
+            self._begin_match(room, room.hands_limit)
+            room.matchmaking_deadline = None
+            self._sync_clock(room)
+            changed = True
+        return changed
+
+    async def leave_lobby(self, room_id, user_id):
+        key = self._key(room_id)
+        async with self.store.room_lock(key):
+            room = await self.get(room_id)
+            player = self.player_for_user(room, user_id)
+            await self.store.mark_left(key, player.id)
+            if room.game is None and getattr(room, "matchmaking", False):
+                room.players.remove(player)
+                room.seat_users.pop(player.id, None)
+                room.seat_profiles.pop(player.id, None)
+                if human_count(room) == 0:
+                    room.players.clear()
+                    room.bot_players.clear()
+                    room.matchmaking = False
+                await self.save(room)
+            return {"left": True}
 
     async def join(self, room_id, user_id, player_name, profile=None):
         key = self._key(room_id)
@@ -270,6 +378,8 @@ class TeenPattiManager:
         async with self.store.room_lock(key):
             room = await self.get(room_id)
             self.player_for_user(room, user_id)
+            if getattr(room, "matchmaking", False):
+                raise PermissionError("Quick match tables start automatically.")
             if room.creator_id != user_id:
                 raise PermissionError("Only the room host can start Teen Patti.")
             if room.game is not None:
@@ -285,11 +395,12 @@ class TeenPattiManager:
         async with self.store.room_lock(key):
             room = await self.get(room_id)
             self.player_for_user(room, user_id)
-            if room.creator_id != user_id:
+            if room.creator_id != user_id and not getattr(room, "matchmaking", False):
                 raise PermissionError("Only the room host can start the next hand.")
             if room.status != "hand_complete":
                 raise RuntimeError("The previous hand is not complete.")
             self._advance_after_hand(room)
+            self._sync_clock(room)
             await self.save(room)
             return room
 
@@ -298,7 +409,7 @@ class TeenPattiManager:
         async with self.store.room_lock(key):
             room = await self.get(room_id)
             self.player_for_user(room, user_id)
-            if room.creator_id != user_id:
+            if room.creator_id != user_id and not getattr(room, "matchmaking", False):
                 raise PermissionError("Only the room host can start a rematch.")
             if room.status != "finished":
                 raise RuntimeError("The current match is not complete.")
@@ -392,9 +503,9 @@ class TeenPattiManager:
             if room.status != "playing":
                 raise RuntimeError("There is no active Teen Patti hand.")
             room.game.act(player.id, action)
-            room.turn_deadline = time.time() + 1.5
             if room.game.status == "finished":
                 self._finish_hand(room)
+            self._sync_clock(room)
             await self.save(room)
             return room
 
@@ -420,7 +531,17 @@ class TeenPattiManager:
             "game_id": room.id,
             "game_type": "teen_patti",
             "status": room.status,
-            "is_host": own_player is not None and room.creator_id == user_id,
+            "is_host": (
+                own_player is not None
+                and not getattr(room, "matchmaking", False)
+                and room.creator_id == user_id
+            ),
+            **lobby_fields(room, MAX_PLAYERS),
+            "auto_next_hand_at": (
+                room.hand_completed_at + AUTO_NEXT_HAND_SECONDS
+                if getattr(room, "matchmaking", False) and room.hand_completed_at
+                else None
+            ),
             "is_spectator": own_player is None or own_player.eliminated,
             "is_eliminated": bool(own_player and own_player.eliminated),
             "player_id": own_player_id,
@@ -482,6 +603,18 @@ class TeenPattiManager:
         for item in state.get("players", []):
             item["is_bot"] = item["id"] in getattr(room, "bot_players", set())
         state["is_spectator"] = player is None
+        state["matchmaking"] = bool(getattr(room, "matchmaking", False))
+        state["turn_limit_seconds"] = TEEN_PATTI_TURN_SECONDS
+        state["turn_seconds_left"] = (
+            max(0, int(room.turn_deadline - time.time() + 0.999))
+            if room.status == "playing" and getattr(room, "turn_deadline", None)
+            else None
+        )
+        state["auto_next_hand_at"] = (
+            room.hand_completed_at + AUTO_NEXT_HAND_SECONDS
+            if getattr(room, "matchmaking", False) and room.hand_completed_at
+            else None
+        )
         state["recent_emotes"] = await self.store.recent_emotes(
             self._key(room.id)
         )

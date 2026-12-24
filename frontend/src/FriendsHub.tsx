@@ -7,6 +7,8 @@ type Props = {
   onEnterRoom: (gameType: GameType, roomCode: string) => void;
 };
 
+const inviteGameName = (type: string) => ({ teen_patti: 'TEEN PATTI', drawing_guess: 'DRAW & GUESS', seep: 'SEEP' } as Record<string, string>)[type] || 'BLUFF';
+
 export default function FriendsHub({ onBack, onEnterRoom }: Props) {
   const [data, setData] = useState<any>(null);
   const [invites, setInvites] = useState<any[]>([]);
@@ -110,7 +112,7 @@ export default function FriendsHub({ onBack, onEnterRoom }: Props) {
 
   return (
     <main className="page friends-page">
-      <button className="back" onClick={onBack}>← MENU</button>
+      <button className="back" type="button" onClick={onBack}>← MENU</button>
       <section className="friends-panel">
         <span className="eyebrow">PLAYADDA · YOUR PEOPLE</span>
         <h2>FRIENDS &amp; INVITES</h2>
@@ -132,7 +134,7 @@ export default function FriendsHub({ onBack, onEnterRoom }: Props) {
             </p>
             <form className="friend-add-form" onSubmit={(event) => void addFriend(event)}>
               <label htmlFor="friend-code">ADD A FRIEND · ENTER THEIR 12-CHARACTER CODE</label>
-              <div><input id="friend-code" value={friendCode} maxLength={12} autoCapitalize="characters" placeholder="PA7K3M8PQ2X4" onChange={(event) => setFriendCode(event.target.value.toUpperCase())} /><button className="gold" disabled={busy || friendCode.trim().length !== 12}>SEND REQUEST</button></div>
+              <div><input id="friend-code" value={friendCode} maxLength={12} autoCapitalize="characters" placeholder="PA7K3M8PQ2X4" onChange={(event) => setFriendCode(event.target.value.toUpperCase())} /><button className="gold" type="submit" disabled={busy || friendCode.trim().length !== 12}>SEND REQUEST</button></div>
             </form>
 
             <section className="friends-section">
@@ -175,7 +177,7 @@ export default function FriendsHub({ onBack, onEnterRoom }: Props) {
               {invites.filter((invite) => invite.direction === 'incoming').length
                 ? invites.filter((invite) => invite.direction === 'incoming').map((invite: any) => (
                   <article className="friend-row" key={invite.id}>
-                    <div><b>{invite.display_name} invited you</b><small>{invite.game_type === 'teen_patti' ? 'TEEN PATTI' : 'BLUFF'} · ROOM {invite.room_code}</small></div>
+                    <div><b>{invite.display_name} invited you</b><small>{inviteGameName(invite.game_type)} · ROOM {invite.room_code}</small></div>
                     <div>
                       <button className="gold" disabled={busy} onClick={() => void answerInvite(invite, true)}>JOIN / WATCH</button>
                       <button className="dark" disabled={busy} onClick={() => void answerInvite(invite, false)}>DECLINE</button>
@@ -185,7 +187,7 @@ export default function FriendsHub({ onBack, onEnterRoom }: Props) {
                 : <p className="empty">No room invites right now.</p>}
               {invites.filter((invite) => invite.direction === 'outgoing').map((invite: any) => (
                 <article className="friend-row friend-outgoing" key={invite.id}>
-                  <div><b>Invite sent to {invite.display_name}</b><small>{invite.game_type === 'teen_patti' ? 'TEEN PATTI' : 'BLUFF'} · ROOM {invite.room_code}</small></div>
+                  <div><b>Invite sent to {invite.display_name}</b><small>{inviteGameName(invite.game_type)} · ROOM {invite.room_code}</small></div>
                   <span>PENDING</span>
                 </article>
               ))}

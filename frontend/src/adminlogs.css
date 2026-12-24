@@ -1,0 +1,47 @@
+.logs-page > .al-wrap { width: min(1080px, 100%); min-width: 0; display: grid; gap: 16px; }
+.logs-page { padding-inline: clamp(12px, 3vw, 24px); grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.al-wrap h2 { margin: 0; font: 900 clamp(26px, 6vw, 40px) Georgia, serif; overflow-wrap: anywhere; }
+.al-seg { display: inline-grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(440px, 100%); padding: 4px; gap: 4px; border-radius: 14px; background: #0a1710; border: 1px solid #2e4437; }
+.al-seg button { min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: #aab8ae; font-weight: 800; letter-spacing: .08em; font-size: 12px; cursor: pointer; transition: background .2s, color .2s; }
+.al-seg button.on { background: linear-gradient(#ebca67, #c7962c); color: #141510; box-shadow: 0 6px 16px #e3b94f30; }
+.al-seg button:not(.on):hover { color: #fff; background: #ffffff0d; }
+.al-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr)); gap: 10px; }
+.al-kpis article { min-width: 0; padding: 14px; border-radius: 16px; border: 1px solid #2e4437; background: linear-gradient(160deg, #123522aa, #0a1710); display: grid; gap: 2px; }
+.al-kpis small { color: #8fa397; font-size: 10px; letter-spacing: .16em; font-weight: 800; }
+.al-kpis b { font: 900 clamp(26px, 6vw, 34px) Georgia, serif; color: #f6dc8b; overflow-wrap: anywhere; }
+.al-kpis span { color: #8fa397; font-size: 12px; }
+.al-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 14px; min-width: 0; }
+.al-card { min-width: 0; padding: clamp(12px, 3vw, 18px); border-radius: 18px; border: 1px solid #2e4437; background: #0a1710; }
+.al-card > header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.al-card h3 { margin: 0; font-size: 12px; letter-spacing: .16em; color: #e3b94f; }
+.al-card > header span { color: #8fa397; font-size: 12px; }
+.al-empty { margin: 8px 0; padding: 22px 12px; text-align: center; color: #8fa397; border: 1px dashed #2e4437; border-radius: 12px; }
+.al-scroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #e3b94f66 transparent; }
+.al-plot { position: relative; min-width: 100%; touch-action: pan-x pan-y; }
+.al-plot svg { display: block; max-width: none; }
+.al-grid { stroke: #f4ecd712; stroke-width: 1; }
+.al-axis { fill: #8fa397; font: 600 10px Inter, Arial, sans-serif; }
+.al-bar { transition: filter .15s; }
+.al-bar.on { filter: brightness(1.25) drop-shadow(0 0 6px #e3b94f88); }
+.al-line { fill: none; stroke: #f6dc8b; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.al-dot { fill: #0a1710; stroke: #f6dc8b; stroke-width: 2; }
+.al-dot.on { fill: #f6dc8b; }
+.al-cursor { stroke: #e3b94f66; stroke-dasharray: 3 3; }
+.al-tip { position: absolute; top: 0; transform: translate(-50%, -4px); pointer-events: none; padding: 6px 10px; border-radius: 10px; background: #050805f2; border: 1px solid #e3b94f88; display: grid; justify-items: center; line-height: 1.2; box-shadow: 0 8px 20px #000a; white-space: nowrap; }
+.al-tip b { color: #fff4d2; font: 900 16px Georgia, serif; }
+.al-tip span { color: #8fa397; font-size: 10px; }
+.al-table-wrap { overflow-x: auto; max-width: 100%; }
+.al-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.al-table th { text-align: left; color: #8fa397; font-size: 10px; letter-spacing: .14em; padding: 8px 10px; border-bottom: 1px solid #2e4437; white-space: nowrap; }
+.al-table td { padding: 10px; border-bottom: 1px solid #f4ecd70f; overflow-wrap: anywhere; vertical-align: top; }
+.al-table tbody tr:hover { background: #ffffff06; }
+.log-active, .log-banned { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .08em; }
+.log-active { background: #14452b; color: #8ff0b0; }
+.log-banned { background: #521e1b; color: #ffaea7; }
+@media (max-width: 639px) {
+  .al-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .al-table, .al-table tbody, .al-table tr, .al-table td { display: block; width: 100%; }
+  .al-table tr { padding: 10px 12px; margin-bottom: 10px; border: 1px solid #2e4437; border-radius: 14px; background: #0d1d14; }
+  .al-table td { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; padding: 5px 0; border: 0; }
+  .al-table td::before { content: attr(data-label); color: #8fa397; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; font-weight: 800; padding-top: 2px; }
+}

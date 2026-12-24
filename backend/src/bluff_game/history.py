@@ -321,7 +321,7 @@ class History:
         player_data = [
             {
                 "id": player.id,
-                "user_id": room.seat_users[player.id],
+                "user_id": room.seat_users.get(player.id),
                 "name": player.name,
                 "coins": player.coins,
                 "top_ups": player.top_ups,
@@ -368,7 +368,7 @@ class History:
                         {
                             "id": player.id,
                             "name": player.name,
-                            "user_id": room.seat_users[player.id],
+                            "user_id": room.seat_users.get(player.id),
                         }
                         for player in room.players
                     ]
@@ -398,7 +398,7 @@ class History:
         players_data = [
             {
                 "id": player.id,
-                "user_id": room.seat_users[player.id],
+                "user_id": room.seat_users.get(player.id),
                 "name": player.name,
                 "score": player.score,
                 "turns_drawn": player.turns_drawn,
@@ -426,7 +426,7 @@ class History:
                         {
                             "id": player.id,
                             "name": player.name,
-                            "user_id": room.seat_users[player.id],
+                            "user_id": room.seat_users.get(player.id),
                         }
                         for player in room.players
                     ]
@@ -456,7 +456,7 @@ class History:
         players_data = [
             {
                 "id": player.id,
-                "user_id": room.seat_users[player.id],
+                "user_id": room.seat_users.get(player.id),
                 "name": player.name,
                 "team": game._team(index),
                 "score": game.team_scores[game._team(index)],
@@ -479,7 +479,7 @@ class History:
                 finished_at=datetime.now(timezone.utc),
                 players_json=json.dumps(
                     [
-                        {"id": player.id, "name": player.name, "user_id": room.seat_users[player.id]}
+                        {"id": player.id, "name": player.name, "user_id": room.seat_users.get(player.id)}
                         for player in room.players
                     ]
                 ),

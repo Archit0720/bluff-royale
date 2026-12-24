@@ -1,11 +1,22 @@
+import random
 import secrets
 import time
 from dataclasses import dataclass, field
 
+from ..bot_identities import bot_identity
+from ..bot_strategies import seep_bid, seep_decide, think_seconds
 from ..config import ROOM_TTL_SECONDS, SEEP_TURN_SECONDS
+from ..matchmaking import (
+    bot_reaction,
+    extend_for_human,
+    human_count,
+    lobby_fields,
+    open_search,
+)
 from ..seep import SeepGame, SeepPlayer
 
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+AUTO_NEXT_DEAL_SECONDS = 9
 
 
 @dataclass
@@ -20,6 +31,11 @@ class SeepRoom:
     mode: str | None = None
     started_at: float = 0
     history_saved: bool = False
+    matchmaking: bool = False
+    matchmaking_started_at: float | None = None
+    matchmaking_deadline: float | None = None
+    bot_players: set[str] = field(default_factory=set)
+    bot_arrivals: list[float] = field(default_factory=list)
 
     @property
     def status(self):
@@ -55,6 +71,212 @@ class SeepManager:
             raise PermissionError("You are not a player at this Seep table.")
         return player
 
+    # ------------------------------------------------------------ quick match
+
+    def _seep_plan(self, room, now=None):
+        """-> (mode, bots wanted now, final bots, window closed)."""
+        now = time.time() if now is None else now
+        humans = human_count(room)
+        rng = random.Random(f"{room.id}:{humans}")
+        if humans >= 4:
+            return "2v2", 0, 0, True
+        if humans == 1 and rng.random() < 0.3:
+            mode, target = "1v1", 1
+        else:
+            mode, target = "2v2", 4 - humans
+        deadline = room.matchmaking_deadline or now
+        if now >= deadline:
+            return mode, target, target, True
+        arrived = sum(1 for stamp in room.bot_arrivals if stamp <= now)
+        return mode, min(target, arrived), target, False
+
+    def _add_bot(self, room):
+        identity = bot_identity(
+            seed=f"{room.id}:{secrets.token_hex(3)}",
+            taken=[item.name for item in room.players],
+        )
+        bot = SeepPlayer(secrets.token_urlsafe(12), identity["name"])
+        room.players.append(bot)
+        room.bot_players.add(bot.id)
+        room.seat_profiles[bot.id] = identity
+        return bot
+
+    def _seat_order(self, room, mode):
+        humans = [item for item in room.players if item.id not in room.bot_players]
+        bots = [item for item in room.players if item.id in room.bot_players]
+        if mode == "1v1":
+            seats = [humans[0], bots[0]] if humans else bots[:2]
+            random.shuffle(seats)
+            return seats
+        # partners sit opposite (seats 0/2 and 1/2 share a team): real players
+        # are paired up first so they are never split across the table.
+        slots = [None] * 4
+        for seat, human in zip((0, 2, 1, 3), humans):
+            slots[seat] = human
+        for bot in bots:
+            slots[slots.index(None)] = bot
+        if random.random() < 0.5:
+            slots = slots[1:] + slots[:1]
+        return slots
+
+    def _sync_search(self, room):
+        if room.game is not None or not room.matchmaking:
+            return False
+        mode, wanted, target, closed = self._seep_plan(room)
+        changed = False
+        bots = [item for item in room.players if item.id in room.bot_players]
+        while len(bots) > target:
+            bot = bots.pop()
+            room.players.remove(bot)
+            room.bot_players.discard(bot.id)
+            room.seat_profiles.pop(bot.id, None)
+            changed = True
+        while len(bots) < wanted:
+            bots.append(self._add_bot(room))
+            changed = True
+        if closed:
+            expected = 2 if mode == "1v1" else 4
+            if len(room.players) == expected:
+                room.players = self._seat_order(room, mode)
+                room.mode = mode
+                room.started_at = time.time()
+                room.matchmaking_deadline = None
+                room.game = SeepGame(room.players, mode, turn_seconds=SEEP_TURN_SECONDS)
+                room.game.start()
+                changed = True
+        return changed
+
+    async def _lobby_alive(self, room):
+        presence = await self.store.room_presence(self._key(room.id))
+        return any(
+            presence.get(player.id, "online") != "left"
+            for player in room.players
+            if player.id not in room.bot_players
+        )
+
+    async def quick_match(self, user_id, player_name, profile=None):
+        async with self.store.room_lock("matchmaking:seep"):
+            now = time.time()
+            candidate = None
+            for room in list(getattr(self.store, "data", {}).values()):
+                if not isinstance(room, SeepRoom) or not room.matchmaking or room.game is not None:
+                    continue
+                if user_id in room.seat_users.values():
+                    return room, self.player_for_user(room, user_id)
+                if (
+                    candidate is None
+                    and now < (room.matchmaking_deadline or 0)
+                    and human_count(room) < 4
+                    and await self._lobby_alive(room)
+                ):
+                    candidate = room
+
+            if candidate is None:
+                room, player = await self.create(user_id, player_name, profile)
+                open_search(room, now)
+                await self.save(room)
+                return room, player
+
+            room = candidate
+            name = player_name.strip()
+            if any(item.name.casefold() == name.casefold() for item in room.players):
+                name = f"{name[:26]}_{secrets.randbelow(90) + 10}"
+            player = SeepPlayer(secrets.token_urlsafe(12), name)
+            room.players.append(player)
+            room.seat_users[player.id] = user_id
+            room.seat_profiles[player.id] = profile or {}
+            extend_for_human(room, now)
+            await self.save(room)
+            await self.store.touch_presence(self._key(room.id), player.id)
+            return room, player
+
+    async def leave_lobby(self, room_id, user_id):
+        key = self._key(room_id)
+        async with self.store.room_lock(key):
+            room = await self.get(room_id)
+            player = self.player_for_user(room, user_id)
+            await self.store.mark_left(key, player.id)
+            if room.game is None and room.matchmaking:
+                room.players.remove(player)
+                room.seat_users.pop(player.id, None)
+                room.seat_profiles.pop(player.id, None)
+                if human_count(room) == 0:
+                    room.players.clear()
+                    room.bot_players.clear()
+                    room.matchmaking = False
+                await self.save(room)
+            return {"left": True}
+
+    # ---------------------------------------------------------------- clock
+
+    async def _tick(self, room):
+        """Run quick-match search, bot moves and expired human turns."""
+        if room.game is None:
+            if room.matchmaking and self._sync_search(room):
+                await self.save(room)
+            return
+        game = room.game
+        now = time.time()
+        changed = False
+        if game.status in ("bidding", "opening", "playing"):
+            current = game.current_player
+            if current.id in room.bot_players:
+                skill = room.seat_profiles.get(current.id, {}).get("skill", "balanced")
+                rng = random.Random(f"{room.id}:{game.hand_number}:{len(game.event_log)}:{game.move_seq}")
+                if now - game.turn_started_at >= think_seconds(rng, skill, 1.1):
+                    changed = self._bot_move(room, current, skill, rng)
+                    if changed:
+                        await self._bot_chatter(room, current, skill, rng)
+            elif game.auto_play_if_expired():
+                changed = True
+        elif (
+            game.status == "hand_complete"
+            and room.matchmaking
+            and game.event_log
+            and now - game.event_log[-1]["at"] >= AUTO_NEXT_DEAL_SECONDS
+        ):
+            game.next_deal()
+            changed = True
+        if changed:
+            if game.status == "finished" and not room.history_saved:
+                self.history.save_seep_match(room)
+                room.history_saved = True
+            await self.save(room)
+
+    def _bot_move(self, room, player, skill, rng):
+        game = room.game
+        try:
+            if game.status == "bidding":
+                game.bid(player.id, seep_bid(game, player, skill, rng))
+                return True
+            move = seep_decide(game, player, skill, rng)
+            if move is None:
+                game.auto_play()
+                return True
+            action, card, ids, house_value = move
+            game.act(player.id, action, card, ids, house_value)
+            return True
+        except (ValueError, RuntimeError, PermissionError):
+            try:
+                game.auto_play()
+                return True
+            except (ValueError, RuntimeError, PermissionError):
+                return False
+
+    async def _bot_chatter(self, room, player, skill, rng):
+        game = room.game
+        mood = None
+        if game.last_move and game.last_move.get("kind") == "capture" and rng.random() < 0.12:
+            mood = "win"
+        elif game.status == "hand_complete" and rng.random() < 0.4:
+            mood = "win" if rng.random() < 0.5 else "lose"
+        elif rng.random() < 0.03:
+            mood = "idle"
+        if mood:
+            await self.store.publish_emote(
+                self._key(room.id), bot_reaction(mood, player.id, player.name, rng)
+            )
+
     async def get_for_user(self, room_id, user_id):
         room, player = await self.get_for_room_user(room_id, user_id)
         if player is None:
@@ -64,6 +286,7 @@ class SeepManager:
     async def get_for_room_user(self, room_id, user_id):
         room = await self.get(room_id)
         key = self._key(room.id)
+        await self._tick(room)
         if user_id in room.spectators:
             await self.store.touch_presence(key, f"spectator:{user_id}")
             return room, None
@@ -118,6 +341,8 @@ class SeepManager:
         async with self.store.room_lock(key):
             room = await self.get(room_id)
             self.player_for_user(room, user_id)
+            if room.matchmaking:
+                raise PermissionError("Quick match tables start automatically.")
             if room.creator_id != user_id:
                 raise PermissionError("Only the host can start the Seep match.")
             if room.game is not None:
@@ -164,7 +389,7 @@ class SeepManager:
         async with self.store.room_lock(key):
             room = await self.get(room_id)
             self.player_for_user(room, user_id)
-            if room.creator_id != user_id:
+            if room.creator_id != user_id and not room.matchmaking:
                 raise PermissionError("Only the host can deal the next hand.")
             if room.game is None:
                 raise RuntimeError("The Seep match has not started.")
@@ -177,7 +402,7 @@ class SeepManager:
         async with self.store.room_lock(key):
             room = await self.get(room_id)
             self.player_for_user(room, user_id)
-            if room.creator_id != user_id:
+            if room.creator_id != user_id and not room.matchmaking:
                 raise PermissionError("Only the host can start a rematch.")
             if room.game is None or room.game.status != "finished":
                 raise RuntimeError("A rematch is available once the match has finished.")
@@ -217,14 +442,16 @@ class SeepManager:
             "game_type": "seep",
             "status": room.status,
             "mode": room.mode,
-            "is_host": room.creator_id == user_id,
+            "is_host": room.creator_id == user_id and not room.matchmaking,
             "is_spectator": player is None,
             "player_id": player.id if player else None,
+            **lobby_fields(room, 4),
             "players": [
                 {
                     "id": item.id,
                     "name": item.name,
                     "picture": room.seat_profiles.get(item.id, {}).get("picture"),
+                    "is_bot": item.id in room.bot_players,
                     "presence": presence.get(item.id, "online"),
                 }
                 for item in room.players
@@ -240,17 +467,18 @@ class SeepManager:
         room, player = await self.get_for_room_user(room_id, user_id)
         if room.game is None:
             raise RuntimeError("The Seep match has not started.")
-        if room.game.turn_expired():
-            async with self.store.room_lock(self._key(room.id)):
-                room = await self.get(room_id)
-                if room.game.auto_play_if_expired():
-                    if room.game.status == "finished" and not room.history_saved:
-                        self.history.save_seep_match(room)
-                        room.history_saved = True
-                    await self.save(room)
         state = room.game.public_state(player.id if player else None)
+        for item in state["players"]:
+            item["is_bot"] = item["id"] in room.bot_players
+            item["picture"] = room.seat_profiles.get(item["id"], {}).get("picture")
+        state["matchmaking"] = room.matchmaking
         state["game_id"] = room.id
-        state["is_host"] = room.creator_id == user_id
+        state["auto_next_deal_at"] = (
+            room.game.event_log[-1]["at"] + AUTO_NEXT_DEAL_SECONDS
+            if room.matchmaking and room.game.status == "hand_complete" and room.game.event_log
+            else None
+        )
+        state["is_host"] = room.creator_id == user_id and not room.matchmaking
         state["is_spectator"] = player is None
         presence = await self.store.room_presence(self._key(room.id))
         state["spectators"] = [

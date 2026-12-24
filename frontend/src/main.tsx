@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiError, api } from './api';
 import GoogleSignIn from './GoogleSignIn';
@@ -7,14 +7,24 @@ import RoyaleTable from './RoyaleTable';
 import RoomInvitePanel from './RoomInvitePanel';
 import SpectatorList from './SpectatorList';
 import PlayerActionMenu from './PlayerActionMenu';
+import QuickMatchLobby from './QuickMatchLobby';
+import { BluffReveal, Confetti, ConfirmDialog, DealIntro, Podium, cardLabel, usePrefersReducedMotion, type RevealData } from './BluffEffects';
+import './bluff.css';
 import TeenPatti from './TeenPatti';
 import DrawingGuess from './DrawingGuess';
 import Seep from './Seep';
 import { useRoyaleAudio } from './royale-audio';
+import HomeBackdrop from './HomeBackdrop';
+import AdminLogs from './AdminLogs';
+import PlayerCardView, { ShareCardButton, SkillRadar } from './PlayerCard';
+import { toCardData } from './playerCardImage';
+import { haptic, setHapticsEnabled } from './haptics';
 import './style.css';
 import './entry-flow.css';
 import './polish.css';
 import './home.css';
+import './backdrop.css';
+import './upgrade.css';
 
 type Screen =
   | 'splash'
@@ -205,6 +215,15 @@ function App() {
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [sendingEmote, setSendingEmote] = useState(false);
   const [sendingDialogue, setSendingDialogue] = useState(false);
+  const [dealIntro, setDealIntro] = useState(false);
+  const [reveal, setReveal] = useState<RevealData | null>(null);
+  const [shake, setShake] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatUnread, setChatUnread] = useState(0);
+  const [bluffConfirm, setBluffConfirm] = useState<null | { title: string; body: string; label: string; run: () => Promise<any> | void }>(null);
+  const [flyers, setFlyers] = useState<{ id: number; x: number; y: number; dx: number; dy: number; label: string; red: boolean }[]>([]);
+  const [playingAgain, setPlayingAgain] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
   const [customDialogue, setCustomDialogue] = useState('');
   const [socialPanel, setSocialPanel] = useState(false);
   const [announcement, setAnnouncement] = useState<any>(null);
@@ -214,6 +233,9 @@ function App() {
   const [haptics, setHaptics] = useState(localStorage.getItem('br_haptics') !== 'off');
   const [homeTab, setHomeTab] = useState<'stage' | 'history' | 'rules'>('stage');
   const [gameEntryType, setGameEntryType] = useState<'bluff' | 'teen_patti' | 'drawing_guess' | 'seep'>('bluff');
+  const [autoQuick, setAutoQuick] = useState(false);
+  const [musicVol, setMusicVol] = useState(() => Number(localStorage.getItem('br_music_vol') ?? 60));
+  const [sfxVol, setSfxVol] = useState(() => Number(localStorage.getItem('br_sfx_vol') ?? 80));
   const [usernameSetup, setUsernameSetup] = useState('');
   const [usernameSaving, setUsernameSaving] = useState(false);
   const [friendsOnline, setFriendsOnline] = useState(0);
@@ -449,7 +471,10 @@ function App() {
     if (nextRoom.status !== 'waiting') {
       const nextGame = await api.state(session.gameId, session.playerId);
       setGame(nextGame);
-      if (screen === 'lobby') setScreen('game');
+      if (screen === 'lobby') {
+        setDealIntro(true);
+        setScreen('game');
+      }
     } else {
       setGame(null);
     }
@@ -822,19 +847,257 @@ function App() {
       const control = event.target.closest('button:not(:disabled), a[href]');
       if (!control) return;
       playUiSound(control.classList.contains('gold') ? 'confirm' : 'tap');
-      if (haptics && 'vibrate' in navigator) navigator.vibrate(control.classList.contains('gold') ? 18 : 8);
+      haptic(control.classList.contains('gold') ? 'confirm' : 'tap');
     };
     window.addEventListener('click', handleClick);
     return () => window.removeEventListener('click', handleClick);
-  }, [playUiSound, haptics]);
+  }, [playUiSound]);
+
+  useEffect(() => {
+    document.documentElement.dataset.motion = motion ? 'on' : 'off';
+  }, [motion]);
+
+  useEffect(() => {
+    if (screen !== 'teen-patti' && screen !== 'drawing-guess' && screen !== 'seep') setAutoQuick(false);
+  }, [screen]);
+
+  function changeVolume(kind: 'music' | 'sfx', value: number) {
+    const clamped = Math.max(0, Math.min(100, Math.round(value)));
+    const nextMusic = kind === 'music' ? clamped : musicVol;
+    const nextSfx = kind === 'sfx' ? clamped : sfxVol;
+    if (kind === 'music') setMusicVol(clamped); else setSfxVol(clamped);
+    try { localStorage.setItem(kind === 'music' ? 'br_music_vol' : 'br_sfx_vol', String(clamped)); } catch { /* storage unavailable */ }
+    window.dispatchEvent(new CustomEvent('br-audio-settings', { detail: { music: nextMusic, sfx: nextSfx } }));
+  }
+
+  const fx = motion && !reducedMotion;
+  const cue = (name: string) => (playUiSound as unknown as (n: string) => void)(name);
+  const cueRef = useRef(cue);
+  cueRef.current = cue;
+  const turnLimit: number = game?.turn_limit_seconds || 25;
+  const myTurnNow = !!session && !session.spectating && game?.status === 'playing'
+    && game?.current_player_id === session.playerId && !game?.paused;
+  const claimRankRef = useRef<string | null>(null);
+  const eventBaseline = useRef<{ id: string; at: number } | null>(null);
+  const prevPile = useRef<number | null>(null);
+  const finishedFx = useRef('');
+  const sawPlaying = useRef(false);
+  const prevMyTurn = useRef(false);
+  const chatBaseline = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (game?.current_rank) claimRankRef.current = game.current_rank;
+  }, [game?.current_rank]);
+
+  useEffect(() => {
+    if (myTurnNow && !prevMyTurn.current) {
+      haptic('turn');
+      cueRef.current('turn');
+    }
+    prevMyTurn.current = myTurnNow;
+  }, [myTurnNow]);
+
+  useEffect(() => {
+    const left = game?.turn_seconds_left;
+    if (!myTurnNow || typeof left !== 'number' || left > 5 || left <= 0) return;
+    haptic(left <= 2 ? 'warning' : 'tick');
+    cueRef.current('tick');
+  }, [game?.turn_seconds_left, myTurnNow]);
+
+  useEffect(() => {
+    if (!game || game.status !== 'playing') {
+      prevPile.current = null;
+      return;
+    }
+    const before = prevPile.current;
+    prevPile.current = game.pile_size;
+    if (before !== null && game.pile_size > before) cueRef.current('card');
+  }, [game?.pile_size, game?.status]);
+
+  useEffect(() => {
+    if (!session || !game) {
+      eventBaseline.current = null;
+      return;
+    }
+    const ev = latestGameEvent;
+    if (!eventBaseline.current || eventBaseline.current.id !== session.gameId) {
+      eventBaseline.current = { id: session.gameId, at: ev?.at ?? 0 };
+      return;
+    }
+    if (!ev?.at || ev.at <= eventBaseline.current.at) return;
+    eventBaseline.current.at = ev.at;
+    if (ev.type !== 'challenge') return;
+    const nameOf = (id: string) => game.players.find((player: any) => player.id === id)?.name || 'A player';
+    const cards: string[] = ev.revealed_cards || [];
+    setReveal({
+      key: `${ev.at}`,
+      challenger: nameOf(ev.challenger_id),
+      challenged: nameOf(ev.challenged_id),
+      loser: nameOf(ev.loser_id),
+      wasBluff: !!ev.was_bluff,
+      pile: ev.pile || 0,
+      cards,
+      claimRank: claimRankRef.current,
+      iAmChallenger: ev.challenger_id === session.playerId,
+      iAmChallenged: ev.challenged_id === session.playerId,
+      iLost: ev.loser_id === session.playerId,
+    });
+    if (fx) {
+      setShake(false);
+      const timer = window.setTimeout(() => {
+        setShake(true);
+        window.setTimeout(() => setShake(false), 650);
+      }, 1100 + cards.length * 420 + 650);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [latestGameEvent?.at, session?.gameId, !!game]);
+
+  useEffect(() => {
+    if (!game || !session) {
+      sawPlaying.current = false;
+      return;
+    }
+    if (game.status === 'playing') sawPlaying.current = true;
+    if (game.status !== 'finished' || !sawPlaying.current || finishedFx.current === session.gameId) return;
+    finishedFx.current = session.gameId;
+    if (session.spectating) return;
+    const champion = game.finishing_order?.[0] === session.playerId;
+    window.setTimeout(() => {
+      haptic(champion ? 'win' : 'lose');
+      cueRef.current(champion ? 'win' : 'lose');
+    }, reveal ? 4200 : 300);
+  }, [game?.status, session?.gameId]);
+
+  useEffect(() => {
+    if (!dealIntro) return;
+    setSelected([]);
+    haptic('deal');
+    cueRef.current('shuffle');
+    const timers = [
+      window.setTimeout(() => cueRef.current('deal'), fx ? 750 : 100),
+      window.setTimeout(() => setDealIntro(false), fx ? 2700 : 1300),
+    ];
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [dealIntro]);
+
+  useEffect(() => {
+    const newest = room?.recent_emotes?.[0];
+    if (!newest) return;
+    if (chatBaseline.current === null) {
+      chatBaseline.current = newest.created_at;
+      return;
+    }
+    if (newest.created_at <= chatBaseline.current) return;
+    chatBaseline.current = newest.created_at;
+    if (newest.player_id === session?.playerId) return;
+    haptic('tap');
+    cueRef.current('pop');
+    if (!chatOpen) setChatUnread((count) => Math.min(9, count + 1));
+  }, [room?.recent_emotes]);
+
+  useEffect(() => {
+    if (chatOpen) setChatUnread(0);
+  }, [chatOpen]);
+
+  useEffect(() => {
+    if (screen !== 'game') {
+      setChatOpen(false);
+      setReveal(null);
+      setShake(false);
+    }
+  }, [screen]);
+
+  function resetBluffTable() {
+    setSession(null);
+    setRoom(null);
+    setGame(null);
+    setSelected([]);
+    setReveal(null);
+    setDealIntro(false);
+    setConfirmQuit(false);
+    setChatOpen(false);
+    chatBaseline.current = null;
+    claimRankRef.current = null;
+    setScreen('menu');
+  }
+
+  async function cancelQuickMatch() {
+    if (!session) return;
+    setBusy(true);
+    try {
+      await api.leave(session.gameId);
+    } catch (cause) {
+      if (!(cause instanceof ApiError && (cause.status === 400 || cause.status === 404))) {
+        setBusy(false);
+        await handleRequestError(cause);
+        return;
+      }
+    }
+    setBusy(false);
+    resetBluffTable();
+  }
+
+  async function playAgain() {
+    if (!session) return;
+    setPlayingAgain(true);
+    setError('');
+    try {
+      const match = await api.quickMatch(session.name || name, deckCount);
+      setSelected([]);
+      setReveal(null);
+      setGame(null);
+      setRoom(null);
+      chatBaseline.current = null;
+      claimRankRef.current = null;
+      setSession({ gameId: match.game_id, playerId: match.player_id, name: match.player_name });
+      setScreen('lobby');
+    } catch (cause) {
+      await handleRequestError(cause);
+    } finally {
+      setPlayingAgain(false);
+    }
+  }
+
+  function launchFlyers() {
+    if (!fx) return;
+    const pot = document.querySelector('.rt-pot')?.getBoundingClientRect();
+    if (!pot) return;
+    const tx = pot.left + pot.width / 2;
+    const ty = pot.top + pot.height / 2;
+    const stamp = Date.now();
+    const items = Array.from(document.querySelectorAll<HTMLElement>('.bl-hand button.picked')).slice(0, 6).map((el, index) => {
+      const rect = el.getBoundingClientRect();
+      return { id: stamp + index, x: rect.left, y: rect.top, dx: tx - (rect.left + rect.width / 2), dy: ty - (rect.top + rect.height / 2), label: '', red: false };
+    });
+    if (!items.length) return;
+    setFlyers(items);
+    window.setTimeout(() => setFlyers([]), 800);
+  }
+
+  const confirmDialog = bluffConfirm && (
+    <ConfirmDialog
+      title={bluffConfirm.title}
+      body={bluffConfirm.body}
+      confirmLabel={bluffConfirm.label}
+      danger
+      onCancel={() => setBluffConfirm(null)}
+      onConfirm={() => {
+        const pending = bluffConfirm;
+        setBluffConfirm(null);
+        void Promise.resolve(pending.run());
+      }}
+    />
+  );
 
   if (screen === 'splash') {
     return (
-      <main className="splash">
-        <div className="suits">♠ <i>♥</i> ♣ <i>♦</i></div>
+      <main className="splash has-hb">
+        <HomeBackdrop />
+        <div className="suits splash-suits" aria-hidden="true"><span>♠</span><i>♥</i><span>♣</span><i>♦</i></div>
         <h1>PLAY<span>ADDA</span></h1>
         <p>YOUR NEXT GAME STARTS HERE</p>
-        <div className="loader"><b style={{ width: `${load}%` }} /></div>
+        <div className="loader" role="progressbar" aria-label="Loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={load}><b style={{ width: `${load}%` }} /></div>
         <small>SETTING UP THE LOBBY · {load}%</small>
         <footer>© 2026 PLAYADDA · ALL RIGHTS RESERVED</footer>
       </main>
@@ -845,7 +1108,8 @@ function App() {
 
   if (screen === 'signin') {
     return (
-      <main className="page signin-page">
+      <main className="page signin-page has-hb">
+        <HomeBackdrop subtle />
         {back}
         <section className="signin-panel" aria-labelledby="signin-title">
           <span className="eyebrow">PLAYADDA</span>
@@ -880,9 +1144,10 @@ function App() {
 
   if (screen === 'menu') {
     return (
-      <main className="menu home-v2">
+      <main className="menu home-v2 has-hb">
+        <HomeBackdrop />
         {announcementPopup && (
-          <div className="announcement-popup" role="dialog" aria-modal="false">
+          <div className="announcement-popup" role="dialog" aria-modal="false" aria-label="New announcement">
             <button className="announcement-popup-close" aria-label="Close announcement" onClick={() => setAnnouncementPopup(null)}>×</button>
             {announcementPopup.pinned && <span className="announcement-pin">PINNED</span>}
             <small>NEW ANNOUNCEMENT</small>
@@ -934,15 +1199,16 @@ function App() {
           <section className="home-stage" aria-label="Bluff Royale">
             <div className="home-stage-suits" aria-hidden="true"><span>♠</span><span>♥</span><span>♣</span><span>♦</span></div>
             <div className="home-stage-copy">
-              <span>PLAYADDA</span>
-              <h1>BLUFF <b>ROYALE</b></h1>
+              <span className="home-brand-tag">PLAYADDA</span>
+              <h1>BLUFF <b className="shimmer-text">ROYALE</b></h1>
               <p>Read the table. Sell the story. Catch the bluff.</p>
+              <a className="home-cta" href="#home-games" onClick={(event) => { event.preventDefault(); document.getElementById('home-games')?.scrollIntoView({ behavior: motion ? 'smooth' : 'auto', block: 'center' }); }}>CHOOSE A GAME <span aria-hidden="true">↓</span></a>
             </div>
           </section>
         )}
         <nav className="home-tabs" aria-label="Main menu">
-          <button className={homeTab === 'history' ? 'active' : ''} onClick={() => void openMenuHistory()}><span aria-hidden="true">◷</span><b>HISTORY</b></button>
-          <button className={homeTab === 'rules' ? 'active' : ''} onClick={() => setHomeTab('rules')}><span aria-hidden="true">▤</span><b>RULES</b></button>
+          <button aria-pressed={homeTab === 'history'} className={homeTab === 'history' ? 'active' : ''} onClick={() => void openMenuHistory()}><span aria-hidden="true">◷</span><b>HISTORY</b></button>
+          <button aria-pressed={homeTab === 'rules'} className={homeTab === 'rules' ? 'active' : ''} onClick={() => setHomeTab('rules')}><span aria-hidden="true">▤</span><b>RULES</b></button>
         </nav>
         {homeTab === 'stage' && (
           <section className="home-game-list" id="home-games" aria-label="Games">
@@ -951,18 +1217,18 @@ function App() {
               ['♛', 'TEEN PATTI', 'Three cards, sharp reads, virtual-coin showdowns.', '2–8 players', 'teen-patti'],
               ['✎', 'DRAW & GUESS', 'Sketch a secret prompt and race to solve it.', '2–8 players', 'drawing-guess'],
               ['♦', 'SEEP', 'Capture the floor, build houses, sweep for points.', '2 or 4 players', 'seep'],
-            ].map(([icon, name, text, players, target]) => (
-              <button key={name} className="home-game-row" onClick={() => {
+            ].map(([icon, name, text, players, target], index) => (
+              <button key={name} type="button" className="home-game-row" data-game={target} style={{ '--i': index } as CSSProperties} onClick={() => {
+                haptic('confirm');
+                setAutoQuick(false);
                 setGameEntryType(target === 'teen-patti' ? 'teen_patti' : target === 'drawing-guess' ? 'drawing_guess' : target === 'seep' ? 'seep' : 'bluff');
-                if (target === 'teen-patti') setScreen('game-entry');
-                else if (target === 'drawing-guess') setScreen('game-entry');
-                else if (target === 'seep') setScreen('game-entry');
-                else setScreen('game-entry');
+                setScreen('game-entry');
               }}>
-                <i>{icon}</i>
+                <span className="home-game-glow" aria-hidden="true" />
+                <i aria-hidden="true">{icon}</i>
                 <span className="home-game-copy"><b>{name}</b><small>{text}</small></span>
                 <em>{players}</em>
-                <strong>PLAY →</strong>
+                <strong>PLAY <span aria-hidden="true">→</span></strong>
               </button>
             ))}
           </section>
@@ -981,10 +1247,10 @@ function App() {
         {homeTab === 'rules' && (
           <section className="home-rules" aria-label="Game rules">
             {[
-              ['♠', 'BLUFF ROYALE', 'Keep the claimed rank fixed, add face-down cards, skip, or call bluff on the latest contributor. A caught lie makes that player take the pile; a true claim makes the challenger take it.'],
-              ['♛', 'TEEN PATTI', 'Three-card hands rank from trail and pure sequence to high card. Match or raise the stake, fold weak hands, top up three times, and finish the selected 3, 5, or 10-hand match.'],
-              ['✎', 'DRAW & GUESS', 'The drawer chooses one secret prompt and draws for 60 seconds. Guessers earn server-scored points; hints arrive at 20 and 40 seconds, then the drawing is rated.'],
-              ['♦', 'SEEP', 'Capture loose floor cards or houses, build a 9–13 house while keeping a matching card, raise uncemented houses, and sweep the floor for bonus points.'],
+              ['♠', 'BLUFF ROYALE', 'Keep the claimed rank fixed, add face-down cards, skip, or call bluff on the latest contributor. Every turn is 25 seconds. A caught lie makes that player take the pile; a true claim makes the challenger take it.'],
+              ['♛', 'TEEN PATTI', 'Three-card hands rank from trail and pure sequence to high card. Match or raise the stake, fold weak hands, top up three times, and finish the selected 3, 5, or 10-hand match. Every turn is 25 seconds.'],
+              ['✎', 'DRAW & GUESS', 'The drawer chooses one secret prompt and draws for 60 seconds (Draw & Guess keeps its 60s drawing clock). Guessers earn server-scored points; hints arrive at 20 and 40 seconds, then the drawing is rated.'],
+              ['♦', 'SEEP', 'Capture loose floor cards or houses, build a 9–13 house while keeping a matching card, raise uncemented houses, and sweep the floor for bonus points. Every turn is 25 seconds.'],
             ].map(([icon, name, text]) => <article key={name}><i>{icon}</i><div><h3>{name}</h3><p>{text}</p></div></article>)}
             <button className="dark" onClick={() => setScreen('rules')}>READ COMPLETE RULES</button>
           </section>
@@ -1024,22 +1290,23 @@ function App() {
   }
 
   if (screen === 'game-entry') {
-    const gameNames = {
-      bluff: ['♠', 'BLUFF ROYALE'],
-      teen_patti: ['♛', 'TEEN PATTI'],
-      drawing_guess: ['✎', 'DRAW & GUESS'],
-      seep: ['♦', 'SEEP'],
+    const gameMeta = {
+      bluff: { icon: '♠', title: 'BLUFF ROYALE', tag: 'Claim the rank, hide the cards, catch the lie.', seats: '2–8 players', room: 'play' },
+      teen_patti: { icon: '♛', title: 'TEEN PATTI', tag: 'Three cards, sharp reads, virtual-coin showdowns.', seats: '2–8 players', room: 'teen-patti' },
+      drawing_guess: { icon: '✎', title: 'DRAW & GUESS', tag: 'Sketch a secret prompt and race to solve it.', seats: '2–8 players', room: 'drawing-guess' },
+      seep: { icon: '♦', title: 'SEEP', tag: 'Capture the floor, build houses, sweep for points.', seats: '2 or 4 players', room: 'seep' },
     } as const;
-    const [icon, title] = gameNames[gameEntryType];
+    const meta = gameMeta[gameEntryType];
+    const roomScreen = meta.room as Screen;
     const startQuick = async () => {
       if (auth.status !== 'signed_in') {
         setAuthIntent('play');
         setReturnScreen('game-entry');
         return;
       }
+      setError('');
       if (gameEntryType === 'bluff') {
         setBusy(true);
-        setError('');
         try {
           const match = await api.quickMatch(name || auth.profile.display_name, deckCount);
           setSession({ gameId: match.game_id, playerId: match.player_id, name: match.player_name });
@@ -1049,38 +1316,37 @@ function App() {
         } finally {
           setBusy(false);
         }
-      } else if (gameEntryType === 'teen_patti') {
-        setBusy(true);
-        try {
-          const match = await api.teenPattiQuickMatch();
-          setSession({ gameId: match.game_id, playerId: match.player_id, name: match.player_name });
-          setScreen('teen-patti');
-        } catch (cause) {
-          await handleRequestError(cause);
-        } finally {
-          setBusy(false);
-        }
       } else {
-        setScreen(gameEntryType === 'drawing_guess' ? 'drawing-guess' : 'seep');
+        setCode('');
+        setAutoQuick(true);
+        setScreen(roomScreen);
       }
     };
     return (
-      <main className="page game-entry-page">
+      <main className="page game-entry-page has-hb" data-game={gameEntryType}>
+        <HomeBackdrop subtle />
         {back}
-        <section className="game-entry-panel">
-          <div className="game-entry-mark">{icon}</div>
+        <section className="game-entry-panel" aria-labelledby="game-entry-title">
+          <div className="game-entry-mark" aria-hidden="true">{meta.icon}</div>
           <span className="eyebrow">CHOOSE YOUR TABLE</span>
-          <h2>{title}</h2>
-          <p>Jump into live matchmaking or open a private room for friends.</p>
+          <h2 id="game-entry-title">{meta.title}</h2>
+          <p className="game-entry-tag">{meta.tag}</p>
+          <ol className="entry-how" aria-label="How quick match works">
+            <li><b>1</b><span>We search for real players first</span></li>
+            <li><b>2</b><span>Then fill the empty seats so the table never waits</span></li>
+            <li><b>3</b><span>Everyone is equal: no host, no one can remove anyone</span></li>
+          </ol>
+          <div className="entry-meta"><span>{meta.seats}</span><span>{gameEntryType === 'drawing_guess' ? '60s drawing' : '25s turns'}</span></div>
           <div className="game-entry-actions">
-            <button className="gold" disabled={busy} onClick={() => void startQuick()}><b>PLAY NOW</b><small>Find a table and start a match</small></button>
-            <button className="dark" onClick={() => {
+            <button type="button" className="gold" disabled={busy} onClick={() => void startQuick()}><b>{busy ? 'SEARCHING…' : 'PLAY NOW'}</b><small>Quick match · find a table and start</small></button>
+            <button type="button" className="dark" onClick={() => {
               if (auth.status !== 'signed_in') {
                 setAuthIntent('play');
-                setReturnScreen(gameEntryType === 'bluff' ? 'play' : gameEntryType === 'teen_patti' ? 'teen-patti' : gameEntryType === 'drawing_guess' ? 'drawing-guess' : 'seep');
+                setReturnScreen(roomScreen);
                 return;
               }
-              setScreen(gameEntryType === 'bluff' ? 'play' : gameEntryType === 'teen_patti' ? 'teen-patti' : gameEntryType === 'drawing_guess' ? 'drawing-guess' : 'seep');
+              setAutoQuick(false);
+              setScreen(roomScreen);
             }}><b>CREATE A ROOM</b><small>Private table · invite friends</small></button>
           </div>
           {error && <div className="err" role="alert">{error}</div>}
@@ -1123,52 +1389,10 @@ function App() {
   }
 
   if (screen === 'logs') {
-    const chartEntries = Object.entries(logsData?.registration_counts || {}).sort(([a], [b]) => a.localeCompare(b));
-    const maxCount = Math.max(1, ...chartEntries.map(([, count]) => Number(count)));
     return (
       <main className="page logs-page">
         {back}
-        <section className="logs-panel">
-          <span className="eyebrow">ADMIN · ACCOUNT LOGS</span>
-          <h2>SIGNUPS &amp; ACTIVITY</h2>
-          <nav className="logs-periods" aria-label="Log period">
-            {(['today', 'week', 'month', 'year'] as const).map((period) => (
-              <button key={period} className={logsPeriod === period ? 'active' : ''} onClick={() => setLogsPeriod(period)}>{period.toUpperCase()}</button>
-            ))}
-          </nav>
-          {logsData && (
-            <>
-              <div className="logs-kpis">
-                <article><small>REGISTERED</small><b>{logsData.registered_users?.length || 0}</b><span>{logsPeriod}</span></article>
-                <article><small>DAU TODAY</small><b>{logsData.dau_today || 0}</b><span>unique users</span></article>
-                <article><small>ACTIVE · 24H</small><b>{logsData.active_24h || 0}</b><span>unique users</span></article>
-                <article><small>DAU AVG</small><b>{logsData.dau_average || 0}</b><span>{logsPeriod}</span></article>
-                <article><small>TOTAL USERS</small><b>{logsData.total_users || 0}</b><span>accounts</span></article>
-              </div>
-              <div className="logs-chart">
-                <b>NEW REGISTRATIONS</b>
-                {chartEntries.length ? <div className="logs-bars">{chartEntries.map(([day, count]) => (
-                  <div key={day}><span style={{ height: `${Math.max(12, Number(count) / maxCount * 100)}%` }} /><small>{day.slice(5)}</small><em>{String(count)}</em></div>
-                ))}</div> : <p>No registrations in this period.</p>}
-              </div>
-              <div className="logs-dau-chart">
-                <b>DAILY ACTIVE USERS</b>
-                {Object.keys(logsData.dau_by_day || {}).length ? <div className="logs-bars">{Object.entries(logsData.dau_by_day).sort(([a], [b]) => a.localeCompare(b)).map(([day, count]) => (
-                  <div key={day}><span style={{ height: `${Math.max(12, Number(count) / Math.max(1, ...Object.values(logsData.dau_by_day as Record<string, number>)) * 100)}%` }} /><small>{day.slice(5)}</small><em>{String(count)}</em></div>
-                ))}</div> : <p>No active-user activity in this period.</p>}
-              </div>
-              <div className="logs-table-wrap">
-                <table className="logs-table">
-                  <thead><tr><th>USERNAME</th><th>EMAIL</th><th>REGISTERED</th><th>LAST SEEN</th><th>STATUS</th></tr></thead>
-                  <tbody>{logsData.registered_users?.map((user: any) => (
-                    <tr key={user.id}><td>{user.username}</td><td>{user.email}</td><td>{user.registered_at ? new Date(user.registered_at * 1000).toLocaleString() : '—'}</td><td>{user.last_seen_at ? new Date(user.last_seen_at * 1000).toLocaleString() : '—'}</td><td><span className={user.banned ? 'log-banned' : 'log-active'}>{user.banned ? 'BANNED' : 'ACTIVE'}</span></td></tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            </>
-          )}
-          {error && <div className="err" role="alert">{error}</div>}
-        </section>
+        <AdminLogs data={logsData} period={logsPeriod} onPeriod={setLogsPeriod} error={error} />
       </main>
     );
   }
@@ -1233,28 +1457,28 @@ function App() {
           <h2>SELECT A GAME</h2>
           <div className="game-catalog">
             <article className="game-card">
-              <span className="game-card-icon">♠</span>
+              <span className="game-card-icon" aria-hidden="true">♠</span>
               <h3>BLUFF ROYALE</h3>
               <p>Read the table, sell the lie, and catch the bluff.</p>
-              <button className="gold" onClick={() => { setGameEntryType('bluff'); setScreen('game-entry'); }}>PLAY BLUFF</button>
+              <button className="gold" onClick={() => { setAutoQuick(false); setGameEntryType('bluff'); setScreen('game-entry'); }}>PLAY BLUFF</button>
             </article>
             <article className="game-card teen-patti-card">
-              <span className="game-card-icon">♛</span>
+              <span className="game-card-icon" aria-hidden="true">♛</span>
               <h3>TEEN PATTI</h3>
               <p>Three-card showdowns. Virtual coins only. No real-money gambling.</p>
-              <button className="gold" onClick={() => { setGameEntryType('teen_patti'); setScreen('game-entry'); }}>PLAY TEEN PATTI</button>
+              <button className="gold" onClick={() => { setAutoQuick(false); setGameEntryType('teen_patti'); setScreen('game-entry'); }}>PLAY TEEN PATTI</button>
             </article>
             <article className="game-card drawing-game-card">
-              <span className="game-card-icon">✎</span>
+              <span className="game-card-icon" aria-hidden="true">✎</span>
               <h3>DRAW &amp; GUESS</h3>
               <p>Sketch the secret prompt, race to guess, and rate each masterpiece.</p>
-              <button className="gold" onClick={() => { setGameEntryType('drawing_guess'); setScreen('game-entry'); }}>PLAY DRAW &amp; GUESS</button>
+              <button className="gold" onClick={() => { setAutoQuick(false); setGameEntryType('drawing_guess'); setScreen('game-entry'); }}>PLAY DRAW &amp; GUESS</button>
             </article>
             <article className="game-card seep-game-card">
-              <span className="game-card-icon">♠</span>
+              <span className="game-card-icon" aria-hidden="true">♦</span>
               <h3>SEEP</h3>
               <p>Build houses, sweep the floor, and win the match with a partner or head-to-head.</p>
-              <button className="gold" onClick={() => { setGameEntryType('seep'); setScreen('game-entry'); }}>PLAY SEEP</button>
+              <button className="gold" onClick={() => { setAutoQuick(false); setGameEntryType('seep'); setScreen('game-entry'); }}>PLAY SEEP</button>
             </article>
           </div>
         </section>
@@ -1300,47 +1524,10 @@ function App() {
           {profileData && profileData.username_set && (
             <>
               <div className="profile-player-card">
-                <div className="profile-card-suits" aria-hidden="true"><span>♠</span><span>♥</span></div>
-                <div className="profile-identity">
-                  {profileData.picture
-                    ? <img src={profileData.picture} alt="" referrerPolicy="no-referrer" />
-                    : <span>{profileData.display_name.slice(0, 1).toUpperCase()}</span>}
-                  <div><small>PLAYER CARD</small><b>{profileData.username || profileData.display_name}</b><em>{profileData.status || 'Ready for the next table'}</em></div>
-                </div>
+                <PlayerCardView data={toCardData(profileData)} />
               </div>
               <div className="profile-card-skills">
-                <div className="profile-radar" aria-label="Player skill summary">
-                  {(() => {
-                    const stats = profileData.stats;
-                    const played = Math.max(1, stats.games_played || 0);
-                    const wins = (stats.bluff_wins || 0) + (stats.teen_patti_wins || 0) + (stats.drawing_guess_wins || 0);
-                    const skills = {
-                      Bluff: Math.min(100, 35 + (stats.bluff_wins || 0) * 8),
-                      Strategy: Math.min(100, 30 + wins * 7),
-                      Reading: Math.min(100, 28 + (stats.bluff_wins || 0) * 9),
-                      Streak: Math.min(100, 20 + wins * 5),
-                      Activity: Math.min(100, 18 + played * 6),
-                    };
-                    const points = Object.entries(skills).map(([label, value], index) => {
-                      const angle = (-90 + index * 72) * Math.PI / 180;
-                      const radius = 74 * (value as number) / 100;
-                      return `${150 + Math.cos(angle) * radius},${150 + Math.sin(angle) * radius}`;
-                    }).join(' ');
-                    return (
-                      <>
-                        <svg viewBox="0 0 300 300" role="img" aria-label="Skill radar chart">
-                          {[0.25, 0.5, 0.75, 1].map((scale) => <polygon key={scale} className="radar-grid" points={Object.entries(skills).map(([,], index) => { const angle = (-90 + index * 72) * Math.PI / 180; const radius = 74 * scale; return `${150 + Math.cos(angle) * radius},${150 + Math.sin(angle) * radius}`; }).join(' ')} />)}
-                          <polygon className="radar-score" points={points} />
-                          {Object.entries(skills).map(([label, value], index) => {
-                            const angle = (-90 + index * 72) * Math.PI / 180;
-                            return <text key={label} x={150 + Math.cos(angle) * 108} y={150 + Math.sin(angle) * 108} textAnchor="middle">{label}</text>;
-                          })}
-                        </svg>
-                        <div className="profile-skill-list">{Object.entries(skills).map(([label, value]) => <div key={label}><span>{label}</span><b>{value}</b></div>)}</div>
-                      </>
-                    );
-                  })()}
-                </div>
+                <SkillRadar stats={profileData.stats} />
               </div>
               <form className="profile-form" onSubmit={(event) => void saveProfile(event)}>
                 {profileData.username_set
@@ -1361,62 +1548,12 @@ function App() {
                 <article><b>{profileData.stats.teen_patti_top_up_coins}</b><span>FREE TOP-UP COINS</span></article>
                 <article><b>{profileData.stats.drawing_guess_games || 0}</b><span>DRAW &amp; GUESS GAMES</span></article>
                 <article><b>{profileData.stats.drawing_guess_wins || 0}</b><span>DRAW &amp; GUESS WINS</span></article>
+                <article><b>{profileData.stats.seep_games || 0}</b><span>SEEP GAMES</span></article>
+                <article><b>{profileData.stats.seep_wins || 0}</b><span>SEEP WINS</span></article>
               </div>
               <div className="profile-card-actions">
                 <button className="dark" onClick={() => void openHistory()}>VIEW GAME HISTORY</button>
-                <button className="gold" type="button" onClick={() => {
-                  const card = document.querySelector('.profile-player-card') as HTMLElement | null;
-                  if (!card) return;
-                  const shareText = `${profileData.username || profileData.display_name} · ${profileData.stats.games_played} games · ${profileData.status || 'PlayAdda player'}`;
-                  const canvas = document.createElement('canvas');
-                  canvas.width = 1080;
-                  canvas.height = 1920;
-                  const ctx = canvas.getContext('2d');
-                  if (!ctx) return;
-                  const gradient = ctx.createLinearGradient(0, 0, 1080, 1920);
-                  gradient.addColorStop(0, '#183829');
-                  gradient.addColorStop(0.55, '#0a1710');
-                  gradient.addColorStop(1, '#050805');
-                  ctx.fillStyle = gradient;
-                  ctx.fillRect(0, 0, 1080, 1920);
-                  ctx.strokeStyle = '#d8b84f';
-                  ctx.lineWidth = 8;
-                  ctx.strokeRect(40, 40, 1000, 1840);
-                  ctx.fillStyle = '#d8b84f';
-                  ctx.font = '900 64px Georgia';
-                  ctx.fillText('PLAYADDA', 80, 130);
-                  ctx.fillStyle = '#fff4d2';
-                  ctx.font = '900 82px Georgia';
-                  ctx.fillText(profileData.username || profileData.display_name, 80, 360);
-                  ctx.fillStyle = '#b9c7bd';
-                  ctx.font = '32px Arial';
-                  ctx.fillText(profileData.status || 'PlayAdda player', 80, 430);
-                  ctx.fillStyle = '#d8b84f';
-                  ctx.font = '900 150px Georgia';
-                  ctx.fillText('♠', 760, 390);
-                  ctx.fillStyle = '#f2dc91';
-                  ctx.font = '900 58px Georgia';
-                  ctx.fillText(`${profileData.stats.games_played || 0} GAMES`, 80, 610);
-                  ctx.fillStyle = '#d6ded8';
-                  ctx.font = '40px Arial';
-                  ctx.fillText(`Bluff wins  ${profileData.stats.bluff_wins || 0}`, 80, 700);
-                  ctx.fillText(`Teen Patti wins  ${profileData.stats.teen_patti_wins || 0}`, 80, 770);
-                  ctx.fillText(`Draw & Guess wins  ${profileData.stats.drawing_guess_wins || 0}`, 80, 840);
-                  canvas.toBlob((blob) => {
-                    if (!blob) return;
-                    const file = new File([blob], 'playadda-player-card.png', { type: 'image/png' });
-                    if (navigator.share && navigator.canShare?.({ files: [file] })) {
-                      void navigator.share({ title: 'My PlayAdda player card', text: shareText, files: [file] }).catch(() => undefined);
-                    } else {
-                      const url = URL.createObjectURL(blob);
-                      const link = document.createElement('a');
-                      link.href = url;
-                      link.download = 'playadda-player-card.png';
-                      link.click();
-                      URL.revokeObjectURL(url);
-                    }
-                  }, 'image/png');
-                }}>SHARE PLAYER CARD</button>
+                <ShareCardButton data={toCardData(profileData)} />
               </div>
             </>
           )}
@@ -1448,6 +1585,7 @@ function App() {
             <article><b>03</b><h3>CHAAL &amp; DOUBLE</h3><p>The opening stake is 2 coins. Match it with CHAAL or choose DOUBLE to raise the stake for later turns. Seen players pay the full stake; blind players pay half.</p></article>
             <article><b>04</b><h3>REQUEST A SHOW</h3><p>With 3 or more players, request a private show against the next active player clockwise. Both pay their call amount; the weaker hand folds and only those two players see the cards and result. Each player may decline twice per hand. At heads-up, a show is forced and revealed to everyone.</p></article>
             <article><b>05</b><h3>HAND RANKS</h3><p>Strongest to weakest: Trail (three of a kind), Pure Sequence (suited run), Sequence (run), Color (same suit), Pair, then High Card. Results explain the comparison; exact ties go by table seat order.</p></article>
+            <article><b>25</b><h3>SECONDS</h3><p>Every Teen Patti turn has 25 seconds. When the clock runs out your hand is folded automatically, so keep an eye on the timer.</p></article>
             <article><b>06</b><h3>MATCH COINS</h3><p>Each player can claim three free 20-coin top-ups for the whole match. They do not reset between hands. The recharge status dropdown shows each player’s top-ups and pot contribution. Coins have no cash value.</p></article>
           </div>
           <h3 className="rules-game-heading">DRAW &amp; GUESS</h3>
@@ -1456,6 +1594,14 @@ function App() {
             <article><b>02</b><h3>DRAW</h3><p>Use the canvas, colors, and brush sizes. Selected strokes are sent to all guessers in real time without exposing the drawer’s private prompt.</p></article>
             <article><b>03</b><h3>GUESS</h3><p>Two category hints appear at 20 and 40 seconds. Correct guesses turn green and receive server-scored points; incorrect guesses remain chat messages.</p></article>
             <article><b>04</b><h3>RATE THE DRAWING</h3><p>Each completed drawing has a seven-second rating window. Ratings and scores determine the final standings and become part of match history.</p></article>
+            <article><b>60</b><h3>SECONDS</h3><p>Drawing time stays at 60 seconds per drawing. The 25-second turn clock applies to Bluff, Teen Patti and Seep.</p></article>
+          </div>
+          <h3 className="rules-game-heading">QUICK MATCH · ALL GAMES</h3>
+          <div className="rules">
+            <article><b>01</b><h3>NO HOST</h3><p>Quick match tables have no host. Every player has the same rights and nobody can remove anyone from the table.</p></article>
+            <article><b>02</b><h3>REAL PLAYERS FIRST</h3><p>We search for real players first. The lobby shows a live countdown and the seats filling up.</p></article>
+            <article><b>03</b><h3>NEVER WAIT ALONE</h3><p>When the search ends, any remaining seats are filled with computer-controlled players so the match starts right away.</p></article>
+            <article><b>04</b><h3>LEAVE ANYTIME</h3><p>You can leave the lobby before the match starts without affecting anyone else. Private rooms with a host are still available from CREATE A ROOM.</p></article>
           </div>
           <h3 className="rules-game-heading">SEEP · 1V1 OR 2V2</h3>
           <div className="rules">
@@ -1463,6 +1609,7 @@ function App() {
             <article><b>02</b><h3>CAPTURE</h3><p>A card captures loose floor cards that form one or more exact groups of its value, and can capture a house of the same value. When any capture is available, it must be taken.</p></article>
             <article><b>03</b><h3>BUILD</h3><p>Combine a played card with loose floor cards to make a house from 9–13. Keep a matching card in hand. A second house of the same value joins and strengthens the existing house.</p></article>
             <article><b>04</b><h3>BREAK &amp; PARTNER</h3><p>An opponent may raise an ordinary house and keep a card matching the new value. Cemented houses cannot be broken. In 2V2, partners sit opposite and share team captures and sweeps.</p></article>
+            <article><b>25</b><h3>SECONDS</h3><p>Every Seep turn has 25 seconds. If the clock expires the table moves on, so plan your capture or build before time runs out.</p></article>
             <article><b>05</b><h3>SCORE</h3><p>Spades score face value, aces score 1, and 10♦ scores 6. Sweeps score 25 on the opening sweep or 50 later. The first team to lead by 100 points wins the match.</p></article>
           </div>
         </section>
@@ -1481,7 +1628,8 @@ function App() {
             <article><b>01 · TAKE A SEAT</b><p>Sign in, choose your table name, and create a private room or join a friend's room code.</p></article>
             <article><b>02 · PICK YOUR DECKS</b><p>The host can choose one, two, or three standard decks when creating a room. Everyone gets a bigger hand as decks increase.</p></article>
             <article><b>03 · PLAY THE TABLE</b><p>The A♠ holder opens the first round. Make your claim, read the table, call a bluff, and be the first to empty your hand.</p></article>
-            <article><b>04 · KEEP IT ROYALE</b><p>Use reactions and table talk, watch the turn timer, and check the leaderboard when the match is settled.</p></article>
+            <article><b>04 · KEEP IT ROYALE</b><p>Use reactions and table talk, watch the 25-second turn timer in Bluff, Teen Patti and Seep, and check the leaderboard when the match is settled.</p></article>
+            <article><b>05 · QUICK MATCH</b><p>Tap PLAY NOW for a hostless table: we search for real players first, then fill any remaining seats with computer-controlled players. Everyone is equal and nobody can remove anyone.</p></article>
           </div>
           <div className="creator-card">
             <span className="eyebrow">BUILT BY</span>
@@ -1502,7 +1650,9 @@ function App() {
           <h2>OPTIONS</h2>
           <div><span>SOUND &amp; TABLE CUES<small>Original ambient tones, actions, and button clicks</small></span><button className={sound ? 'toggle on' : 'toggle'} onClick={() => { setSound(!sound); localStorage.setItem('br_sound', sound ? 'off' : 'on'); }}>{sound ? 'ON' : 'OFF'}</button></div>
           <div><span>TABLE ANIMATIONS<small>Glow and card motion</small></span><button className={motion ? 'toggle on' : 'toggle'} onClick={() => { setMotion(!motion); localStorage.setItem('br_motion', motion ? 'off' : 'on'); }}>{motion ? 'ON' : 'OFF'}</button></div>
-          <div><span>HAPTIC FEEDBACK<small>Touch vibration for actions and turns</small></span><button className={haptics ? 'toggle on' : 'toggle'} onClick={() => { setHaptics(!haptics); localStorage.setItem('br_haptics', haptics ? 'off' : 'on'); }}>{haptics ? 'ON' : 'OFF'}</button></div>
+          <div><span>HAPTIC FEEDBACK<small>Touch vibration for actions and turns</small></span><button className={haptics ? 'toggle on' : 'toggle'} aria-pressed={haptics} onClick={() => { setHaptics(!haptics); setHapticsEnabled(!haptics); }}>{haptics ? 'ON' : 'OFF'}</button></div>
+          <div className="settings-slider"><label htmlFor="opt-music">MUSIC VOLUME<small>Ambient table music</small></label><input id="opt-music" type="range" min={0} max={100} step={1} value={musicVol} style={{ '--p': `${musicVol}%` } as CSSProperties} onChange={(event) => changeVolume('music', Number(event.target.value))} aria-valuetext={`${musicVol} percent`} /><output htmlFor="opt-music">{musicVol}</output></div>
+          <div className="settings-slider"><label htmlFor="opt-sfx">SOUND EFFECTS VOLUME<small>Cards, chips and button clicks</small></label><input id="opt-sfx" type="range" min={0} max={100} step={1} value={sfxVol} style={{ '--p': `${sfxVol}%` } as CSSProperties} onChange={(event) => changeVolume('sfx', Number(event.target.value))} aria-valuetext={`${sfxVol} percent`} /><output htmlFor="opt-sfx">{sfxVol}</output></div>
           {auth.status === 'signed_in' && <button className="settings-signout" onClick={() => void signOut()}>SIGN OUT</button>}
         </section>
       </main>
@@ -1562,7 +1712,7 @@ function App() {
             setScreen('lobby');
           })}>CREATE PRIVATE TABLE</button>
           <div className="or">OR JOIN A TABLE</div>
-          <input className="code" value={code} maxLength={5} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="ROOM CODE" />
+          <input className="code" aria-label="Room code" autoComplete="off" value={code} maxLength={5} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="ROOM CODE" />
           <button className="dark" disabled={!name.trim() || code.length < 5 || busy} onClick={() => void run(async () => {
             saveName();
             const joined = await api.join(code, name);
@@ -1586,6 +1736,7 @@ function App() {
         initialName={name || (auth.status === 'signed_in' ? auth.profile.display_name : '')}
         initialCode={code}
         playSound={playUiSound}
+        autoQuickMatch={autoQuick}
         onExit={() => setScreen('games')}
       />
     );
@@ -1597,6 +1748,7 @@ function App() {
         initialName={name || (auth.status === 'signed_in' ? auth.profile.display_name : '')}
         initialCode={code}
         playSound={playUiSound}
+        autoQuickMatch={autoQuick}
         onExit={() => setScreen('games')}
       />
     );
@@ -1608,16 +1760,46 @@ function App() {
         initialName={name || (auth.status === 'signed_in' ? auth.profile.display_name : '')}
         initialCode={code}
         playSound={playUiSound}
+        autoQuickMatch={autoQuick}
         onExit={() => setScreen('games')}
       />
     );
   }
 
   if (screen === 'lobby' && session) {
+    if (!session.spectating && room?.matchmaking) {
+      return (
+        <QuickMatchLobby
+          gameType="bluff"
+          gameLabel="BLUFF ROYALE"
+          icon="♠"
+          roomCode={session.gameId}
+          room={room}
+          selfId={session.playerId}
+          busy={busy}
+          error={error}
+          playSound={(sound) => cue(sound)}
+          onCancel={cancelQuickMatch}
+        />
+      );
+    }
+    if (!room) {
+      return (
+        <main className="page casino bl-connecting">
+          {back}
+          <section className="lobby" role="status" aria-live="polite">
+            <span className="eyebrow">PLAYADDA · BLUFF</span>
+            <h2>OPENING TABLE…</h2>
+            <i className="bl-spinner" aria-hidden="true" />
+            {error && <div className="err" role="alert">{error}</div>}
+          </section>
+        </main>
+      );
+    }
     return (
       <main className="page casino">
         {session.spectating ? (
-          <button className="back" disabled={busy} onClick={() => void leaveSpectating()}>← LEAVE SPECTATING</button>
+          <button className="back" type="button" disabled={busy} onClick={() => void leaveSpectating()}>← LEAVE SPECTATING</button>
         ) : back}{accountChip()}
         <section className="lobby">
           <span className="eyebrow">PRIVATE TABLE</span>
@@ -1628,28 +1810,29 @@ function App() {
             {room?.players.map((player: any, index: number) => (
               <div className={`seat${player.forfeited ? ' forfeited' : ''}`} key={player.id}>
                 <PlayerActionMenu player={player} gameType="bluff" roomCode={session.gameId} isSelf={player.id === session.playerId} isBot={player.is_bot} picture={player.picture}>
-                  <div className="seat-avatar">{player.picture ? <img src={player.picture} alt="" referrerPolicy="no-referrer" /> : player.name[0]?.toUpperCase()}</div>
+                  <span className="seat-avatar">{player.picture ? <img src={player.picture} alt="" referrerPolicy="no-referrer" /> : player.name[0]?.toUpperCase()}</span>
                 </PlayerActionMenu>
                 <b>{player.name}</b>
                 <small>{player.forfeited ? 'REMOVED' : player.on_hold ? 'ON HOLD' : player.presence === 'left' ? 'LEFT' : index === 0 ? 'HOST' : 'READY'}</small>
                 {room?.is_host && player.id !== session.playerId && !player.forfeited && (
-                  <button className="kick-player" type="button" disabled={busy} onClick={() => {
-                    if (window.confirm(`Remove ${player.name} from this room?`)) {
-                      void run(() => api.kick(session.gameId, player.id));
-                    }
-                  }}>REMOVE</button>
+                  <button className="kick-player" type="button" disabled={busy} onClick={() => setBluffConfirm({
+                    title: `Remove ${player.name}?`,
+                    body: `${player.name} will be taken out of this room.`,
+                    label: 'REMOVE PLAYER',
+                    run: () => run(() => api.kick(session.gameId, player.id)),
+                  })}>REMOVE</button>
                 )}
               </div>
             ))}
             {Array.from({ length: Math.max(0, 8 - (room?.players.length || 0)) }).map((_, index) => (
-              <div className="seat vacant" key={index}><div>+</div><b>OPEN SEAT</b><small>WAITING</small></div>
+              <div className="seat vacant" key={index}><div aria-hidden="true">+</div><b>OPEN SEAT</b><small>WAITING</small></div>
             ))}
           </div>
           <SpectatorList names={room?.spectators} className="bluff-spectator-list" />
           {session.spectating ? (
             <p className="waiting-host" role="status">SPECTATING · WAITING FOR THE HOST TO START</p>
           ) : room?.is_host ? (
-            <button className="gold" disabled={(room?.players.length || 0) < 2 || busy} onClick={() => void run(() => api.start(session.gameId))}>
+            <button className="gold" type="button" disabled={(room?.players.length || 0) < 2 || busy} onClick={() => void run(() => api.start(session.gameId))}>
               {busy ? 'STARTING…' : `START GAME · ${room?.deck_count || 1} ${(room?.deck_count || 1) === 1 ? 'DECK' : 'DECKS'}`}
             </button>
           ) : (
@@ -1658,44 +1841,41 @@ function App() {
           <small>{room?.deck_count || 1} {(room?.deck_count || 1) === 1 ? 'deck' : 'decks'} · up to 8 seats · 25-second turns · A♠ opens</small>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
+        {confirmDialog}
       </main>
     );
   }
 
   if (screen === 'game' && session && game) {
+    const quick = !!room?.matchmaking;
     if (game.status === 'finished') {
+      const entries = (game.finishing_order || []).map((id: string) => {
+        const player = game.players.find((item: any) => item.id === id);
+        return { id, name: player?.name || 'Player', picture: player?.picture };
+      });
+      const champion = game.finishing_order?.[0] === session.playerId;
       return (
-        <main className="page casino">
+        <main className="page casino bl-results-page">
           {session.spectating ? (
-            <button className="back" disabled={busy} onClick={() => void leaveSpectating()}>← LEAVE SPECTATING</button>
+            <button className="back" type="button" disabled={busy} onClick={() => void leaveSpectating()}>← LEAVE SPECTATING</button>
           ) : null}
           {accountChip()}
-          <section className="results">
+          {reveal && <BluffReveal key={reveal.key} data={reveal} fx={fx} onCue={cue} onDone={() => setReveal(null)} />}
+          {fx && champion && !reveal && <Confetti count={80} />}
+          <section className="results" aria-labelledby="bl-results-title">
             <SpectatorList names={room?.spectators} className="bluff-spectator-list" />
-            <span className="eyebrow">FINAL TABLE</span><h2>STANDINGS</h2>
-            {game.finishing_order.map((id: string, index: number) => {
-              const player = game.players.find((item: any) => item.id === id);
-              return (
-                <article className={`leader-row place-${index + 1}`} key={id}>
-                  <b className="leader-rank">{index < 3 ? ['♛', '♜', '♜'][index] : ord(index + 1)}</b>
-                  <div className="leader-avatar">{player?.picture ? <img src={player.picture} alt="" referrerPolicy="no-referrer" /> : player?.name?.slice(0, 1).toUpperCase()}</div>
-                  <span>{player?.name}</span>
-                  {id === session.playerId && <em>YOU</em>}
-                  {index === 0 && <strong>CHAMPION</strong>}
-                </article>
-              );
-            })}
+            <span className="eyebrow">FINAL TABLE</span><h2 id="bl-results-title">{champion ? 'YOU WIN!' : 'STANDINGS'}</h2>
+            <Podium entries={entries} selfId={session.playerId} fx={fx} />
             <p className="leader-caption">The cards have spoken. The table remembers.</p>
-            <button className="gold" onClick={() => {
-              if (session.spectating) {
-                void leaveSpectating();
-              } else {
-                setSession(null);
-                setRoom(null);
-                setGame(null);
-                setScreen('menu');
-              }
-            }}>{session.spectating ? 'LEAVE SPECTATING' : 'RETURN TO MENU'}</button>
+            {session.spectating ? (
+              <button className="gold" type="button" onClick={() => void leaveSpectating()}>LEAVE SPECTATING</button>
+            ) : (
+              <>
+                {quick && <button className="gold" type="button" disabled={playingAgain} onClick={() => void playAgain()}>{playingAgain ? 'FINDING A TABLE…' : 'PLAY AGAIN'}</button>}
+                <button className={quick ? 'dark' : 'gold'} type="button" onClick={resetBluffTable}>RETURN TO MENU</button>
+              </>
+            )}
+            {error && <div className="err" role="alert">{error}</div>}
           </section>
         </main>
       );
@@ -1720,25 +1900,43 @@ function App() {
       .filter((item: any) => Date.now() / 1000 - item.created_at < 30)
       .slice(0, 5)
       .reverse();
-    const tableAnnouncement = announcement && describeEvent(announcement, game.players);
-    const toggleCard = (index: number) => setSelected((current) =>
-      current.includes(index) ? current.filter((item) => item !== index) : [...current, index],
-    );
+    const tableAnnouncement = announcement && announcement.type !== 'challenge' && describeEvent(announcement, game.players);
+    const toggleCard = (index: number) => {
+      haptic('select');
+      setSelected((current) => current.includes(index) ? current.filter((item) => item !== index) : [...current, index]);
+    };
+    const currentName = game.players.find((player: any) => player.id === game.current_player_id)?.name || 'Player';
+    const secondsLeft = Math.max(0, Math.min(turnLimit, Math.round(game.turn_seconds_left ?? turnLimit)));
+    const hurry = !game.paused && secondsLeft <= 5;
+    const canResume = game.paused_by === session.playerId || game.paused_by === 'system' || quick || room?.is_host
+      || game.players.find((player: any) => player.id === game.paused_by)?.presence === 'left';
     return (
-      <main className={`game ${motion ? 'motion' : ''}`}>
+      <main className={`game bl-game ${motion ? 'motion' : ''}${shake ? ' bl-shake' : ''}${dealIntro ? ' bl-dealing' : ''}`}>
         <header>
           <div className="smallbrand">PLAYADDA · BLUFF</div>
-          <div>TABLE <b>{session.gameId}</b></div>
+          <div className="bl-code">TABLE <b>{session.gameId}</b></div>
           {accountChip()}
-          {session.spectating ? (
-            <button onClick={() => void leaveSpectating()}>← LEAVE SPECTATING</button>
-          ) : (
-            <button onClick={() => void run(() => game.paused ? api.resume(session.gameId, session.playerId) : api.pause(session.gameId, session.playerId))}>{game.paused ? '▶ RESUME' : 'Ⅱ PAUSE'}</button>
-          )}
+          <div className="bl-head-actions">
+            {session.spectating ? (
+              <button type="button" onClick={() => void leaveSpectating()}>← LEAVE</button>
+            ) : (
+              <>
+                <button type="button" onClick={() => void run(() => game.paused ? api.resume(session.gameId, session.playerId) : api.pause(session.gameId, session.playerId))}>{game.paused ? '▶ RESUME' : 'Ⅱ PAUSE'}</button>
+                <button type="button" className="bl-exit" onClick={() => setBluffConfirm({
+                  title: 'Leave this table?',
+                  body: quick
+                    ? 'You will give up your seat. You can jump into a new quick match any time.'
+                    : 'Your seat stays visible as LEFT and the game goes on without you.',
+                  label: 'LEAVE TABLE',
+                  run: leaveTable,
+                })}>EXIT</button>
+              </>
+            )}
+          </div>
         </header>
         <SpectatorList names={room?.spectators} className="bluff-spectator-list" />
-        <RoyaleTable game={game} playerId={session.playerId} motion={motion} />
-        {!session.spectating && <RoomInvitePanel gameType="bluff" roomCode={session.gameId} />}
+        <RoyaleTable game={game} playerId={session.playerId} motion={fx} />
+        {!session.spectating && !quick && <RoomInvitePanel gameType="bluff" roomCode={session.gameId} />}
         {tableAnnouncement && (
           <div className={`table-announcement${tableAnnouncement.result ? ' result' : ''}`} role="status" aria-live="polite">
             <b>{tableAnnouncement.title}</b><span>{tableAnnouncement.detail}</span>
@@ -1750,141 +1948,202 @@ function App() {
             <b>{reactionPopup.name}</b>
           </div>
         )}
-        {room?.is_host && !session.spectating && (
+        {room?.is_host && !quick && !session.spectating && (
           <section className="host-kick-bar" aria-label="Host player controls">
             <b>HOST CONTROLS</b>
             {game.players.filter((player: any) => player.id !== session.playerId && !player.forfeited && !player.position).map((player: any) => (
-              <button key={player.id} type="button" disabled={busy} onClick={() => {
-                if (window.confirm(`Remove ${player.name} from this game? They will forfeit.`)) {
-                  void run(() => api.kick(session.gameId, player.id));
-                }
-              }}>REMOVE {player.name}</button>
+              <button key={player.id} type="button" disabled={busy} onClick={() => setBluffConfirm({
+                title: `Remove ${player.name}?`,
+                body: `${player.name} will forfeit and the game continues without them.`,
+                label: 'REMOVE PLAYER',
+                run: () => run(() => api.kick(session.gameId, player.id)),
+              })}>REMOVE {player.name}</button>
             ))}
           </section>
         )}
-        <section className="hud">
-          <div className="message">
-            {session.spectating ? <><b>SPECTATING TABLE {session.gameId}</b><span>Players’ hands are hidden. Enjoy the show.</span></> : game.paused ? <><b>TABLE ON HOLD</b><span>{game.players.find((player: any) => player.id === game.paused_by)?.name || 'The table'} paused the game.</span></> : starter ? <><b>YOU OPEN THE ROUND</b><span>Choose the rank you want everyone to claim.</span></> : turn ? <><b>YOUR MOVE</b><span>Play, challenge the latest claim, or skip.</span></> : <><b>{game.players.find((player: any) => player.id === game.current_player_id)?.name}'S TURN</b><span>Watch the table. Remember every claim.</span></>}
-          </div>
-          {starter && <div className="rankbar">{R.map((item) => <button key={item} className={item === rank ? 'selected' : ''} onClick={() => setRank(item)}>{item}</button>)}</div>}
-          {session.spectating ? (
-            <p className="spectating-notice">SPECTATING · Players’ hands are hidden</p>
-          ) : <div className="cards">{game.your_hand.map((card: string, index: number) => {
-            const suit = card.slice(-1);
-            return <button key={`${card}-${index}`} disabled={!turn || game.paused} onClick={() => toggleCard(index)} className={`${'HD'.includes(suit) ? 'red' : ''} ${selected.includes(index) ? 'picked' : ''}`}><span>{card.slice(0, -1)}</span><b>{sym[suit]}</b></button>;
-          })}</div>}
-          {!session.spectating && <div className="actions">
-            <button className="playbtn" disabled={!turn || game.paused || !selected.length} onClick={() => void run(async () => {
-              await api.play(session.gameId, session.playerId, selected, starter ? rank : undefined);
-              setSelected([]);
-            })}>PLAY {selected.length || ''}</button>
-            {game.available_actions.includes('challenge') && <button className="bluff" disabled={game.paused} onClick={() => void run(() => api.challenge(session.gameId, session.playerId))}>CALL BLUFF</button>}
-            {game.available_actions.includes('skip') && <button className="skip" disabled={game.paused} onClick={() => void run(() => api.skip(session.gameId, session.playerId))}>SKIP</button>}
-            {game.available_actions.includes('close_round') && <button className="skip" disabled={game.paused} onClick={() => void run(() => api.closeRound(session.gameId, session.playerId))}>CLOSE ROUND</button>}
-          </div>}
-          <div className="emote-bar" aria-label="Send an emote">
-            {emoteOptions.map((option) => (
-              <button
-                key={option.name}
-                type="button"
-                aria-label={`Send ${option.label} emote`}
-                title={option.label}
-                disabled={sendingEmote || game.status !== 'playing' || game.paused}
-                onClick={() => void sendEmote(option.name)}
-              >
-                {option.symbol}
-              </button>
-            ))}
-          </div>
-          <section className="table-chat" aria-label="Table chat and reactions">
-            <div className="table-chat-heading"><b>TABLE CHAT</b><span>LAST FIVE</span></div>
-            <div className="table-chat-feed" aria-live="polite" aria-relevant="additions text">
-              {recentEmotes.length ? recentEmotes.map((item: any) => {
-                const text = item.kind === 'dialogue'
-                  ? dialogueOptions.find((option) => option.name === item.dialogue)?.label
-                  : item.kind === 'custom'
-                    ? item.custom_text
-                    : item.kind === 'system'
-                      ? item.system_event === 'kick' ? 'REMOVED BY HOST' : 'LEFT THE TABLE'
-                      : emoteOptions.find((option) => option.name === item.emote)?.symbol;
-                return (
-                  <div key={`${item.player_id}-${item.created_at}`} className="table-chat-message">
-                    <b>{game.players.find((player: any) => player.id === item.player_id)?.name || item.player_name || 'Player'}</b>
-                    <span>{text || 'Reacted'}</span>
-                  </div>
-                );
-              }) : <p className="table-chat-empty">No recent messages or reactions.</p>}
+        <section className="hud" aria-label="Your hand and actions">
+          <div className={`message bl-turn${turn && !game.paused ? ' mine' : ''}${hurry && turn ? ' hurry' : ''}`}>
+            <div className="bl-turn-text" role="status" aria-live="polite">
+              {session.spectating ? <><b>SPECTATING TABLE {session.gameId}</b><span>Players’ hands are hidden. Enjoy the show.</span></> : game.paused ? <><b>TABLE ON HOLD</b><span>{game.players.find((player: any) => player.id === game.paused_by)?.name || 'The table'} paused the game.</span></> : starter ? <><b>YOUR TURN · OPEN THE ROUND</b><span>Choose the rank you want everyone to claim.</span></> : turn ? <><b>YOUR TURN</b><span>Play, challenge the latest claim, or skip.</span></> : <><b>{currentName.toUpperCase()}’S TURN</b><span>Watch the table. Remember every claim.</span></>}
             </div>
-            <div className="social-shortcuts">
-              <button
-                type="button"
-                aria-expanded={socialPanel}
-                onClick={() => setSocialPanel((current) => !current)}
-              >{socialPanel ? '− HIDE TABLE TALK' : '▤ TABLE TALK'}</button>
-            </div>
-            {socialPanel && (
-              <div className="dialogue-bar" aria-label="Send table talk">
-                <div className="dialogue-presets">
-                  {dialogueOptions.map((option) => (
-                    <button key={option.name} type="button" disabled={sendingDialogue || game.paused} onClick={() => void sendDialogue({ dialogue: option.name })}>{option.label}</button>
-                  ))}
-                </div>
-                <form className="custom-dialogue" onSubmit={(event) => {
-                  event.preventDefault();
-                  const text = customDialogue.trim();
-                  if (text) void sendDialogue({ custom_text: text });
-                }}>
-                  <input
-                    aria-label="Write custom table talk"
-                    placeholder="Write your own line…"
-                    maxLength={120}
-                    value={customDialogue}
-                    disabled={sendingDialogue || game.paused}
-                    onChange={(event) => setCustomDialogue(event.target.value)}
-                  />
-                  <button type="submit" disabled={sendingDialogue || game.paused || !customDialogue.trim()}>SEND</button>
-                  <small>{customDialogue.length}/120</small>
-                </form>
+            {!session.spectating && !game.paused && (
+              <div className="bl-clock" role="timer" aria-label={`${secondsLeft} of ${turnLimit} seconds left`}>
+                <span className="bl-clock-num" aria-hidden="true">{secondsLeft}<small>/{turnLimit}s</small></span>
+                <span className="bl-meter" aria-hidden="true"><i style={{ width: `${Math.max(0, secondsLeft - 1) / turnLimit * 100}%` }} /></span>
               </div>
             )}
-          </section>
+          </div>
+          {starter && (
+            <div className="rankbar" role="group" aria-label="Choose the rank to claim">
+              {R.map((item) => <button key={item} type="button" aria-pressed={item === rank} aria-label={`Claim ${item}`} className={item === rank ? 'selected' : ''} onClick={() => { haptic('select'); setRank(item); }}>{item}</button>)}
+            </div>
+          )}
+          {session.spectating ? (
+            <p className="spectating-notice">SPECTATING · Players’ hands are hidden</p>
+          ) : (
+            <div className="cards bl-hand" role="group" aria-label={`Your hand, ${game.your_hand.length} cards`}>
+              {game.your_hand.map((card: string, index: number) => {
+                const suit = card.slice(-1);
+                return (
+                  <button
+                    key={`${card}-${index}`}
+                    type="button"
+                    aria-pressed={selected.includes(index)}
+                    aria-label={cardLabel(card)}
+                    disabled={!turn || game.paused}
+                    onClick={() => toggleCard(index)}
+                    className={`${'HD'.includes(suit) ? 'red' : ''} ${selected.includes(index) ? 'picked' : ''}`}
+                    style={{ '--i': index } as React.CSSProperties}
+                  ><span>{card.slice(0, -1)}</span><b>{sym[suit]}</b></button>
+                );
+              })}
+            </div>
+          )}
+          <div className="actions bl-actions">
+            {!session.spectating && <>
+              <button type="button" className="playbtn" disabled={!turn || game.paused || !selected.length || busy} onClick={() => {
+                launchFlyers();
+                haptic('confirm');
+                cue('card');
+                void run(async () => {
+                  await api.play(session.gameId, session.playerId, selected, starter ? rank : undefined);
+                  setSelected([]);
+                });
+              }}>PLAY {selected.length ? `${selected.length} ${selected.length === 1 ? 'CARD' : 'CARDS'}` : ''}</button>
+              {game.available_actions.includes('challenge') && <button type="button" className="bluff" disabled={game.paused || busy} onClick={() => {
+                haptic('warning');
+                void run(() => api.challenge(session.gameId, session.playerId));
+              }}>CALL BLUFF</button>}
+              {game.available_actions.includes('skip') && <button type="button" className="skip" disabled={game.paused || busy} onClick={() => void run(() => api.skip(session.gameId, session.playerId))}>SKIP</button>}
+              {game.available_actions.includes('close_round') && <button type="button" className="skip" disabled={game.paused || busy} onClick={() => void run(() => api.closeRound(session.gameId, session.playerId))}>CLOSE ROUND</button>}
+            </>}
+            <button type="button" className="bl-chat-toggle" aria-expanded={chatOpen} aria-controls="bl-sheet" aria-label={chatUnread ? `Table chat, ${chatUnread} new` : 'Table chat and reactions'} onClick={() => setChatOpen((open) => !open)}>
+              <span aria-hidden="true">💬</span>
+              {chatUnread > 0 && <i className="bl-unread" aria-hidden="true">{chatUnread}</i>}
+            </button>
+          </div>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
+        {chatOpen && (
+          <>
+            <div className="bl-sheet-scrim" onClick={() => setChatOpen(false)} />
+            <aside id="bl-sheet" className="bl-sheet" role="dialog" aria-label="Reactions and table chat" onKeyDown={(event) => { if (event.key === 'Escape') setChatOpen(false); }}>
+              <div className="bl-sheet-head">
+                <span className="bl-sheet-grip" aria-hidden="true" />
+                <b>REACTIONS &amp; CHAT</b>
+                <button type="button" className="bl-sheet-close" aria-label="Close chat" autoFocus onClick={() => setChatOpen(false)}>✕</button>
+              </div>
+              <div className="emote-bar" role="group" aria-label="Send an emote">
+                {emoteOptions.map((option) => (
+                  <button
+                    key={option.name}
+                    type="button"
+                    aria-label={`Send ${option.label} emote`}
+                    title={option.label}
+                    disabled={sendingEmote || game.status !== 'playing' || game.paused}
+                    onClick={() => { haptic('tap'); void sendEmote(option.name); }}
+                  >
+                    {option.symbol}
+                  </button>
+                ))}
+              </div>
+              <section className="table-chat" aria-label="Table chat and reactions">
+                <div className="table-chat-heading"><b>TABLE CHAT</b><span>LAST FIVE</span></div>
+                <div className="table-chat-feed" aria-live="polite" aria-relevant="additions text">
+                  {recentEmotes.length ? recentEmotes.map((item: any) => {
+                    const text = item.kind === 'dialogue'
+                      ? dialogueOptions.find((option) => option.name === item.dialogue)?.label
+                      : item.kind === 'custom'
+                        ? item.custom_text
+                        : item.kind === 'system'
+                          ? item.system_event === 'kick' ? 'REMOVED BY HOST' : 'LEFT THE TABLE'
+                          : emoteOptions.find((option) => option.name === item.emote)?.symbol;
+                    return (
+                      <div key={`${item.player_id}-${item.created_at}`} className="table-chat-message">
+                        <b>{game.players.find((player: any) => player.id === item.player_id)?.name || item.player_name || 'Player'}</b>
+                        <span>{text || 'Reacted'}</span>
+                      </div>
+                    );
+                  }) : <p className="table-chat-empty">No recent messages or reactions.</p>}
+                </div>
+                <div className="social-shortcuts">
+                  <button
+                    type="button"
+                    aria-expanded={socialPanel}
+                    aria-controls="bl-dialogue"
+                    onClick={() => setSocialPanel((current) => !current)}
+                  >{socialPanel ? '− HIDE TABLE TALK' : '▤ TABLE TALK'}</button>
+                </div>
+                {socialPanel && (
+                  <div className="dialogue-bar" id="bl-dialogue" role="group" aria-label="Send table talk">
+                    <div className="dialogue-presets">
+                      {dialogueOptions.map((option) => (
+                        <button key={option.name} type="button" disabled={sendingDialogue || game.paused} onClick={() => void sendDialogue({ dialogue: option.name })}>{option.label}</button>
+                      ))}
+                    </div>
+                    <form className="custom-dialogue" onSubmit={(event) => {
+                      event.preventDefault();
+                      const text = customDialogue.trim();
+                      if (text) void sendDialogue({ custom_text: text });
+                    }}>
+                      <input
+                        aria-label="Write custom table talk"
+                        placeholder="Write your own line…"
+                        maxLength={120}
+                        value={customDialogue}
+                        disabled={sendingDialogue || game.paused}
+                        onChange={(event) => setCustomDialogue(event.target.value)}
+                      />
+                      <button type="submit" disabled={sendingDialogue || game.paused || !customDialogue.trim()}>SEND</button>
+                      <small>{customDialogue.length}/120</small>
+                    </form>
+                  </div>
+                )}
+              </section>
+            </aside>
+          </>
+        )}
+        {flyers.map((flyer) => (
+          <span key={flyer.id} className="bl-flyer" aria-hidden="true" style={{ left: flyer.x, top: flyer.y, '--dx': `${flyer.dx}px`, '--dy': `${flyer.dy}px` } as React.CSSProperties}>♠</span>
+        ))}
+        {dealIntro && <DealIntro players={game.players.length} fx={fx} />}
+        {reveal && <BluffReveal key={reveal.key} data={reveal} fx={fx} onCue={cue} onDone={() => setReveal(null)} />}
         {game.paused && (
-          <div className="pause">
+          <div className="pause" role="dialog" aria-modal="true" aria-label="Game paused">
             {confirmQuit ? (
               <article className="pause-card">
                 <h2>QUIT TO MENU?</h2>
-                <p>Your seat stays visible as LEFT. Turns will continue using the normal timeout rules.</p>
-                <button className="gold" disabled={busy} onClick={() => void leaveTable()}>{busy ? 'LEAVING…' : 'LEAVE TABLE'}</button>
-                <button className="dark" onClick={() => setConfirmQuit(false)}>CANCEL</button>
+                <p>{quick ? 'You will give up your seat at this table.' : 'Your seat stays visible as LEFT. Turns will continue using the normal timeout rules.'}</p>
+                <button className="gold" type="button" disabled={busy} onClick={() => void leaveTable()}>{busy ? 'LEAVING…' : 'LEAVE TABLE'}</button>
+                <button className="dark" type="button" onClick={() => setConfirmQuit(false)}>CANCEL</button>
               </article>
             ) : pausePanel === 'options' ? (
               <article className="pause-card pause-options">
                 <span>Ⅱ TABLE PAUSED</span>
                 <h2>OPTIONS</h2>
                 <label>PLAYER NAME<input value={name} onChange={(event) => setName(event.target.value)} onBlur={saveName} /></label>
-                <div><span>SOUND &amp; TABLE CUES</span><button className={sound ? 'toggle on' : 'toggle'} onClick={() => { setSound(!sound); localStorage.setItem('br_sound', sound ? 'off' : 'on'); }}>{sound ? 'ON' : 'OFF'}</button></div>
-                <div><span>TABLE ANIMATIONS</span><button className={motion ? 'toggle on' : 'toggle'} onClick={() => { setMotion(!motion); localStorage.setItem('br_motion', motion ? 'off' : 'on'); }}>{motion ? 'ON' : 'OFF'}</button></div>
-                <div><span>HAPTIC FEEDBACK</span><button className={haptics ? 'toggle on' : 'toggle'} onClick={() => { setHaptics(!haptics); localStorage.setItem('br_haptics', haptics ? 'off' : 'on'); }}>{haptics ? 'ON' : 'OFF'}</button></div>
-                <button className="dark" onClick={() => setPausePanel('menu')}>BACK TO PAUSE MENU</button>
+                <div><span>SOUND &amp; TABLE CUES</span><button type="button" aria-pressed={sound} className={sound ? 'toggle on' : 'toggle'} onClick={() => { setSound(!sound); localStorage.setItem('br_sound', sound ? 'off' : 'on'); }}>{sound ? 'ON' : 'OFF'}</button></div>
+                <div><span>TABLE ANIMATIONS</span><button type="button" aria-pressed={motion} className={motion ? 'toggle on' : 'toggle'} onClick={() => { setMotion(!motion); localStorage.setItem('br_motion', motion ? 'off' : 'on'); }}>{motion ? 'ON' : 'OFF'}</button></div>
+                <div><span>HAPTIC FEEDBACK</span><button type="button" aria-pressed={haptics} className={haptics ? 'toggle on' : 'toggle'} onClick={() => { setHaptics(!haptics); localStorage.setItem('br_haptics', haptics ? 'off' : 'on'); }}>{haptics ? 'ON' : 'OFF'}</button></div>
+                <button className="dark" type="button" onClick={() => setPausePanel('menu')}>BACK TO PAUSE MENU</button>
               </article>
             ) : (
               <article className="pause-card">
-                <div>Ⅱ</div>
+                <div aria-hidden="true">Ⅱ</div>
                 <h2>TABLE PAUSED</h2>
                 <p>{game.paused_by === 'system' ? `Turn clock frozen at ${game.turn_seconds_left}s` : `${game.players.find((player: any) => player.id === game.paused_by)?.name || 'A player'} put the table on hold.`}</p>
-                {(game.paused_by === session.playerId || game.paused_by === 'system' || room?.is_host || game.players.find((player: any) => player.id === game.paused_by)?.presence === 'left') ? (
-                  <button className="gold" onClick={() => void run(() => api.resume(session.gameId, session.playerId))}>RESUME GAME</button>
+                {!session.spectating && canResume ? (
+                  <button className="gold" type="button" disabled={busy} onClick={() => void run(() => api.resume(session.gameId, session.playerId))}>RESUME GAME</button>
                 ) : (
-                  <p className="waiting-host" role="status">WAITING FOR THE HOST OR PAUSING PLAYER</p>
+                  <p className="waiting-host" role="status">{session.spectating ? 'WAITING FOR THE TABLE TO RESUME' : 'WAITING FOR THE HOST OR PAUSING PLAYER'}</p>
                 )}
-                <button className="dark" onClick={() => setPausePanel('options')}>OPTIONS</button>
-                <button className="quit-button" onClick={() => setConfirmQuit(true)}>QUIT TO MENU</button>
+                {!session.spectating && <button className="dark" type="button" onClick={() => setPausePanel('options')}>OPTIONS</button>}
+                {!session.spectating && <button className="quit-button" type="button" onClick={() => setConfirmQuit(true)}>QUIT TO MENU</button>}
               </article>
             )}
           </div>
         )}
+        {confirmDialog}
       </main>
     );
   }

@@ -143,6 +143,7 @@ export const api = {
   teenPattiNextHand: (gameId: string) =>
     post(`/teen-patti/rooms/${gameId}/next-hand`, {}),
   teenPattiQuickMatch: () => post('/teen-patti/rooms/matchmaking/quick', {}),
+  teenPattiLeaveLobby: (gameId: string) => post(`/teen-patti/rooms/${gameId}/leave`, {}),
   teenPattiRematch: (gameId: string, hands: 3 | 5 | 10) =>
     post(`/teen-patti/rooms/${gameId}/rematch`, { hands }),
   teenPattiSpectate: (gameId: string) =>
@@ -157,6 +158,8 @@ export const api = {
     post(`/teen-patti/rooms/${gameId}/emote`, { emote }),
   teenPattiDialogue: (gameId: string, message: unknown) =>
     post(`/teen-patti/rooms/${gameId}/dialogue`, message),
+  drawingQuickMatch: () => post('/drawing-guess/rooms/matchmaking/quick', {}),
+  drawingLeaveLobby: (gameId: string) => post(`/drawing-guess/rooms/${gameId}/leave`, {}),
   drawingCreate: (player_name: string) =>
     post('/drawing-guess/rooms', { player_name }),
   drawingJoin: (gameId: string, player_name: string) =>
@@ -181,6 +184,8 @@ export const api = {
     post(`/drawing-guess/rooms/${gameId}/chat`, { text }),
   drawingRate: (gameId: string, rating: number) =>
     post(`/drawing-guess/rooms/${gameId}/rate`, { rating }),
+  seepQuickMatch: () => post('/seep/rooms/matchmaking/quick', {}),
+  seepLeaveLobby: (gameId: string) => post(`/seep/rooms/${gameId}/leave`, {}),
   seepCreate: (player_name: string) =>
     post('/seep/rooms', { player_name }),
   seepJoin: (gameId: string, player_name: string) =>

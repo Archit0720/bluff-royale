@@ -1,0 +1,15 @@
+.hb { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; }
+.hb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hb-aurora { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; will-change: transform; }
+.hb-a1 { width: 60vmax; height: 60vmax; left: -15vmax; top: -22vmax; background: radial-gradient(circle, #1f7a4d, transparent 65%); animation: hb-float 26s ease-in-out infinite; }
+.hb-a2 { width: 50vmax; height: 50vmax; right: -18vmax; top: 18vh; background: radial-gradient(circle, #8a6a1c99, transparent 65%); animation: hb-float 32s ease-in-out -9s infinite reverse; }
+.hb-a3 { width: 44vmax; height: 44vmax; left: 20vw; bottom: -26vmax; background: radial-gradient(circle, #1b5a8a55, transparent 65%); animation: hb-float 38s ease-in-out -16s infinite; }
+.hb-subtle .hb-aurora { opacity: .32; }
+.hb-vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, transparent 45%, #050805cc 100%); }
+@keyframes hb-float { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(6vmax, 4vmax, 0) scale(1.12); } }
+@media (max-width: 640px) { .hb-aurora { filter: blur(48px); } .hb-a3 { display: none; } }
+@media (prefers-reduced-motion: reduce) { .hb-aurora { animation: none !important; } }
+:root[data-motion="off"] .hb-aurora { animation: none !important; }
+html:has(.hb) { background: radial-gradient(ellipse at 50% -10%, #1d5a3a, transparent 55%), #050805; }
+body:has(.hb) { background: transparent !important; }
+.page.has-hb, .splash.has-hb, .menu.home-v2.has-hb { background: transparent; }
