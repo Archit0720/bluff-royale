@@ -282,6 +282,18 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId"
     },
     {
+      "source": "/api/social/seat/profile",
+      "destination": "https://bluff-royale-kuuq.onrender.com/social/seat/profile"
+    },
+    {
+      "source": "/api/social/seat/friend",
+      "destination": "https://bluff-royale-kuuq.onrender.com/social/seat/friend"
+    },
+    {
+      "source": "/api/social/seat/report",
+      "destination": "https://bluff-royale-kuuq.onrender.com/social/seat/report"
+    },
+    {
       "source": "/api/social/me",
       "destination": "https://bluff-royale-kuuq.onrender.com/social/me"
     },

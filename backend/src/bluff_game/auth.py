@@ -577,12 +577,18 @@ class AuthService:
             user = session.get(User, user_id)
             if user is None:
                 return None
-            return {
+            public = {
                 "id": user.id,
+                "username": user.username,
                 "display_name": user.display_name,
                 "picture": user.picture,
                 "status": user.status,
             }
+            session.close()
+        full_profile = self.account_profile(user_id)
+        if full_profile is not None:
+            public["stats"] = full_profile["stats"]
+        return public
 
     def send_friend_request_to_user(self, user_id: str, target_user_id: str):
         with self.sessions.begin() as session:

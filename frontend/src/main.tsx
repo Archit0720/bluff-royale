@@ -31,6 +31,7 @@ type Screen =
   | 'options'
   | 'history'
   | 'announcements'
+  | 'support'
   | 'game-entry'
   | 'guide'
   | 'lobby'
@@ -869,7 +870,7 @@ function App() {
               className="home-support-button"
               aria-label="Support"
               title="Support: architdogra07@gmail.com"
-              onClick={() => { window.location.href = 'mailto:architdogra07@gmail.com?subject=PlayAdda%20Support&body=Type%20your%20issue%20here%20and%20share%20it%20with%20the%20support%20team.'; }}
+              onClick={() => setScreen('support')}
             >
               <span aria-hidden="true">?</span>
             </button>
@@ -1072,6 +1073,41 @@ function App() {
             )) : <div className="empty">No announcements yet.</div>}
           </div>
           {error && <div className="err" role="alert">{error}</div>}
+        </section>
+      </main>
+    );
+  }
+
+  if (screen === 'support') {
+    return (
+      <main className="page support-page">
+        {back}
+        <section className="support-panel">
+          <span className="eyebrow">PLAYADDA SUPPORT</span>
+          <h2>HOW CAN WE HELP?</h2>
+          <div className="support-card">
+            <span className="support-card-icon" aria-hidden="true">@</span>
+            <div>
+              <small>WRITE TO US</small>
+              <h3>Type your issue, bug, or question in detail.</h3>
+              <p>Include your player name, room code if needed, what happened, and what you expected. Share it with our support team at:</p>
+              <a className="support-email" href="mailto:architdogra07@gmail.com">architdogra07@gmail.com</a>
+            </div>
+          </div>
+          <div className="support-actions">
+            <button className="gold" onClick={() => {
+              window.location.href = 'mailto:architdogra07@gmail.com?subject=PlayAdda%20Support&body=Player%20name%3A%0ARoom%20code%20(if%20any)%3A%0AIssue%20details%3A%0AExpected%20result%3A';
+            }}>SEND EMAIL</button>
+            <button className="dark" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText('architdogra07@gmail.com');
+                setError('Support email copied.');
+              } catch {
+                setError('Could not copy the email address.');
+              }
+            }}>COPY EMAIL</button>
+          </div>
+          {error && <div className="support-status" role="status">{error}</div>}
         </section>
       </main>
     );

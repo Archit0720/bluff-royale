@@ -771,6 +771,94 @@ button:disabled {
   color: #ffaaa0;
 }
 
+.player-card-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: #030704d9;
+  backdrop-filter: blur(10px);
+}
+
+.player-card-back {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  z-index: 2;
+  min-height: 44px;
+  border: 1px solid #d5b75e55;
+  border-radius: 8px;
+  background: #0b1710;
+  color: #f3ead4;
+}
+
+.player-card-modal {
+  width: min(520px, calc(100vw - 36px));
+  overflow: hidden;
+  border: 1px solid #d5b75e88;
+  border-radius: 10px;
+  background: radial-gradient(circle at 85% 15%, #d5b75e26, transparent 28%), linear-gradient(145deg, #173829, #09130e 72%);
+  box-shadow: 0 24px 70px #000c;
+}
+
+.player-card-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 190px;
+  padding: 24px;
+}
+
+.player-card-modal-head img,
+.player-card-modal-head > span {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  flex: 0 0 96px;
+  border: 2px solid #d5b75e;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #d5b75e;
+  color: #16150e;
+  font: 900 38px Georgia, serif;
+}
+
+.player-card-modal-head div { display: grid; min-width: 0; gap: 6px; }
+.player-card-modal-head small { color: #d8c989; letter-spacing: .12em; }
+.player-card-modal-head h2 { margin: 0; color: #fff4d2; font: 900 clamp(26px, 7vw, 42px) Georgia, serif; overflow-wrap: anywhere; }
+.player-card-modal-head p { margin: 0; color: #cbd7cf; }
+
+.player-card-modal-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid #d5b75e38;
+  background: #050a07cc;
+}
+
+.player-card-modal-stats article {
+  display: grid;
+  gap: 4px;
+  min-height: 74px;
+  place-content: center;
+  text-align: center;
+  border-right: 1px solid #d5b75e24;
+}
+.player-card-modal-stats article:last-child { border-right: 0; }
+.player-card-modal-stats b { color: #f0d47a; font-size: 19px; }
+.player-card-modal-stats span { color: #aebbb2; font-size: 8px; }
+
+@media (max-width: 540px) {
+  .player-card-modal-head { min-height: 160px; padding: 18px; }
+  .player-card-modal-head img,
+  .player-card-modal-head > span { width: 74px; height: 74px; flex-basis: 74px; }
+  .player-card-modal-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .player-card-modal-stats article:nth-child(2) { border-right: 0; }
+  .player-card-modal-stats article:nth-child(-n + 2) { border-bottom: 1px solid #d5b75e24; }
+}
+
 @media (max-width: 860px) {
   .home-emblem {
     position: static;

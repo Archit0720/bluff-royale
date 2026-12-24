@@ -13,9 +13,10 @@ type Props = {
   picture?: string | null;
   className?: string;
   children: ReactNode;
+  onOpenProfile?: (profile: any) => void;
 };
 
-export default function PlayerActionMenu({ player, gameType, roomCode, isSelf = false, isBot = false, picture, className = '', children }: Props) {
+export default function PlayerActionMenu({ player, gameType, roomCode, isSelf = false, isBot = false, picture, className = '', children, onOpenProfile }: Props) {
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState<any>(null);
   const [reporting, setReporting] = useState(false);
@@ -39,8 +40,11 @@ export default function PlayerActionMenu({ player, gameType, roomCode, isSelf = 
     try {
       const nextProfile = await api.seatProfile(gameType, roomCode, player.id);
       setProfile(nextProfile);
+      setOpen(false);
+      onOpenProfile?.(nextProfile);
     } catch (cause) {
-      setProfile({ display_name: player.name, picture: picture || null, status: '' });
+      setProfile({ display_name: player.name, picture: picture || null, status: '', stats: null });
+      setOpen(false);
     }
   }
 
@@ -85,6 +89,31 @@ export default function PlayerActionMenu({ player, gameType, roomCode, isSelf = 
       >
         {children}
       </button>
+      {profile && (
+        <div className="player-card-overlay" role="dialog" aria-modal="true" aria-label={`${profile.display_name} player card`}>
+          <button className="player-card-back" type="button" onClick={() => setProfile(null)}>← BACK TO TABLE</button>
+          <section className="player-card-modal">
+            <div className="player-card-modal-head">
+              {profile.picture
+                ? <img src={profile.picture} alt="" referrerPolicy="no-referrer" />
+                : <span>{profile.display_name?.slice(0, 1).toUpperCase()}</span>}
+              <div>
+                <small>PLAYER CARD</small>
+                <h2>{profile.username || profile.display_name}</h2>
+                <p>{profile.status || 'Ready for the next table'}</p>
+              </div>
+            </div>
+            {profile.stats && (
+              <div className="player-card-modal-stats">
+                <article><b>{profile.stats.games_played || 0}</b><span>GAMES</span></article>
+                <article><b>{profile.stats.bluff_wins || 0}</b><span>BLUFF WINS</span></article>
+                <article><b>{profile.stats.teen_patti_wins || 0}</b><span>TEEN PATTI WINS</span></article>
+                <article><b>{profile.stats.drawing_guess_wins || 0}</b><span>DRAW WINS</span></article>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
       {open && (
         <div className="player-action-popover" role="menu">
           {profile ? (

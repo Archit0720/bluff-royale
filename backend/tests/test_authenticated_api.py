@@ -1598,6 +1598,43 @@ def test_username_setup_is_unique_and_immutable(monkeypatch, tmp_path):
     ).status_code == 409
 
 
+def test_seat_profile_and_friend_request_work_for_real_players(monkeypatch, tmp_path):
+    owner, _ = build_client(tmp_path / "seat-actions.sqlite", monkeypatch)
+    guest = TestClient(owner.app)
+    sign_in(owner, "seat-owner", "seat-owner@example.test")
+    sign_in(guest, "seat-guest", "seat-guest@example.test")
+
+    created = owner.post(
+        "/games",
+        json={"player_name": "Owner"},
+        headers={"Origin": ORIGIN},
+    )
+    assert created.status_code == 200
+    room_id = created.json()["game_id"]
+    guest_player_id = guest.post(
+        f"/games/{room_id}/join",
+        json={"player_name": "Guest"},
+        headers={"Origin": ORIGIN},
+    ).json()["player_id"]
+
+    profile = owner.post(
+        "/social/seat/profile",
+        json={"game_type": "bluff", "room_code": room_id, "player_id": guest_player_id},
+        headers={"Origin": ORIGIN},
+    )
+    assert profile.status_code == 200
+    assert profile.json()["display_name"]
+    assert "stats" in profile.json()
+
+    request = owner.post(
+        "/social/seat/friend",
+        json={"game_type": "bluff", "room_code": room_id, "player_id": guest_player_id},
+        headers={"Origin": ORIGIN},
+    )
+    assert request.status_code == 200
+    assert request.json()["sent"] is True
+
+
 def test_quick_match_returns_real_plus_bot_bluff_room(monkeypatch, tmp_path):
     client, _ = build_client(tmp_path / "quick-match.sqlite", monkeypatch)
     sign_in(client, "quick-player", "quick@example.test")

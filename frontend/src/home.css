@@ -1406,6 +1406,96 @@ body:has(.home-v2)::after {
   }
 }
 
+.support-panel {
+  width: min(680px, 92vw);
+  padding: 28px;
+  border: 1px solid #d5b75e55;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #10271adb, #08110cec);
+  box-shadow: 0 24px 70px #0009;
+}
+
+.support-panel > h2 {
+  margin: 8px 0 18px;
+  font-size: clamp(30px, 6vw, 44px);
+}
+
+.support-card {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  padding: 18px;
+  border: 1px solid #c8ad5c38;
+  border-radius: 8px;
+  background: #09140ff2;
+}
+
+.support-card-icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border: 1px solid #d5b75e55;
+  border-radius: 50%;
+  background: #d4b14e;
+  color: #16150e;
+  font: 900 34px Georgia, serif;
+}
+
+.support-card small {
+  color: #d8c989;
+  font-size: 9px;
+  letter-spacing: .16em;
+}
+
+.support-card h3,
+.support-card p {
+  margin: 6px 0;
+}
+
+.support-card h3 {
+  color: #fff4d2;
+  font-size: 18px;
+}
+
+.support-card p {
+  color: #b7c4ba;
+  line-height: 1.5;
+}
+
+.support-email {
+  display: inline-block;
+  margin-top: 6px;
+  color: #f0d47a;
+  font-weight: 850;
+  overflow-wrap: anywhere;
+}
+
+.support-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.support-actions button {
+  flex: 1;
+  min-height: 52px;
+}
+
+.support-status {
+  margin-top: 10px;
+  color: #dce8df;
+  text-align: center;
+}
+
+@media (max-width: 540px) {
+  .support-panel { padding: 18px; }
+  .support-card { grid-template-columns: 54px minmax(0, 1fr); gap: 12px; }
+  .support-card-icon { width: 54px; height: 54px; }
+  .support-actions { flex-direction: column; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .home-fan-card { animation: none; }
   .home-game, .home-links button { transition: none; }
