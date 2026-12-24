@@ -29,7 +29,7 @@ from .seep_routes import router as seep_router
 @asynccontextmanager
 async def lifespan(app):
     history = History(DATABASE_URL)
-    store = MemoryRoomStore()
+    store = SnapshotRoomStore(history.engine)
     app.state.history = history
     app.state.auth = AuthService(history.Session, GOOGLE_CLIENT_ID)
     app.state.manager = Manager(store, history)

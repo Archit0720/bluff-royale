@@ -422,7 +422,29 @@ function App() {
 
   async function refresh() {
     if (!session) return;
-    const nextRoom = await api.room(session.gameId);
+    let nextRoom: any;
+    let lastCause: unknown;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        nextRoom = await api.room(session.gameId);
+        lastCause = null;
+        break;
+      } catch (cause) {
+        lastCause = cause;
+        if (
+          cause instanceof ApiError
+          && (cause.status === 404 || cause.status === 502 || cause.status === 503)
+          && attempt < 3
+        ) {
+          setError('Reconnecting to the table…');
+          await new Promise((resolve) => window.setTimeout(resolve, 700 * (attempt + 1)));
+          continue;
+        }
+        throw cause;
+      }
+    }
+    if (!nextRoom) throw lastCause;
+    setError('');
     setRoom(nextRoom);
     if (nextRoom.status !== 'waiting') {
       const nextGame = await api.state(session.gameId, session.playerId);

@@ -1,7 +1,7 @@
 import time
 
 import pytest
-from bluff_game.storage.room_store import MemoryRoomStore
+from bluff_game.storage.room_store import MemoryRoomStore, SnapshotRoomStore
 
 
 @pytest.mark.asyncio
@@ -21,3 +21,20 @@ async def test_memory_store():
     assert await store.get("expired") is None
     await store.delete("A")
     assert await store.room_presence("A") == {}
+
+
+@pytest.mark.asyncio
+async def test_snapshot_store_restores_quick_match_room(tmp_path):
+    from sqlalchemy import create_engine
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'room-store.sqlite'}")
+    first = SnapshotRoomStore(engine)
+    room = {"id": "ABCDE", "matchmaking": True, "players": ["real", "bot"]}
+
+    await first.set("ABCDE", room, 3600)
+    await first.flusher
+
+    second = SnapshotRoomStore(engine)
+    restored = await second.get("ABCDE")
+
+    assert restored == room
