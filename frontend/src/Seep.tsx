@@ -741,10 +741,11 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
   const chatLocked = busy || ['waiting', 'finished'].includes(game.status);
   const unread = Math.max(0, chatCount - seenChat);
 
+  const liveScore = (team: number): number => (game.live_scores ?? game.team_scores)[team];
   const scoreBlock = (team: number) => (
-    <article className={`seep-score-team seep-team-${team === 0 ? 'one' : 'two'}${game.team_scores[team] >= game.team_scores[1 - team] ? ' seep-score-leading' : ''}${ownTeam === team ? ' seep-score-mine' : ''}`}>
+    <article className={`seep-score-team seep-team-${team === 0 ? 'one' : 'two'}${liveScore(team) >= liveScore(1 - team) ? ' seep-score-leading' : ''}${ownTeam === team ? ' seep-score-mine' : ''}`}>
       <small>{ownTeam === team ? 'YOUR TEAM' : `TEAM ${team + 1}`}</small>
-      <b><CountUp value={game.team_scores[team]} motion={motion} /></b>
+      <b><CountUp value={liveScore(team)} motion={motion} /></b>
       <span>{teamNames(team)}</span>
       <em>{pile(team).count} cards · {pile(team).points} pts</em>
     </article>
@@ -1044,7 +1045,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
         )}
       </section>
       <details className="seep-score-history">
-        <summary>MATCH SCORE · DEAL HISTORY <span>{game.team_scores[0]} — {game.team_scores[1]}</span></summary>
+        <summary>MATCH SCORE · DEAL HISTORY <span>{liveScore(0)} — {liveScore(1)}</span></summary>
         <div className="seep-history-body">
           <div className="seep-round-scores">{[0, 1].map((team) => <article key={team}><small>{ownTeam === team ? 'YOUR TEAM' : `TEAM ${team + 1}`} · THIS DEAL</small><b>{game.hand_scores[team]}</b><span>{game.team_scores[team]} TOTAL</span></article>)}</div>
           {(game.deal_history || []).map((deal: any) => <p key={deal.hand_number}>DEAL {deal.hand_number} · TEAM 1 +{deal.hand_scores[0]} · TEAM 2 +{deal.hand_scores[1]}</p>)}

@@ -1598,106 +1598,85 @@
 }
 
 @media (max-width: 760px) {
+  /* Phone: canvas area gets ~3/4 of the screen, chat the remaining ~1/4 (never overlapping). */
+  .dg-game-page {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .dg-game-page > .dg-header {
+    flex: 0 0 auto;
+    min-height: 48px;
+  }
+
   .dg-game-layout {
-    grid-template-columns: minmax(0, 1fr);
-    padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0;
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .dg-main-column {
+    flex: 3 1 0;
+    min-height: 0;
+    padding: 8px 10px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .dg-round-banner {
+    min-height: 52px;
+    margin-bottom: 6px;
+    padding: 6px 10px 6px 12px;
   }
 
   .dg-stage {
-    width: min(100%, calc((100vh - 360px) * 1.3334));
-    width: min(100%, calc((100dvh - 360px) * 1.3334));
+    width: min(100%, calc((75dvh - 210px) * 1.3334));
   }
 
   .dg-chat-panel {
-    position: fixed;
-    z-index: 30;
-    right: 0;
-    bottom: var(--dg-kb, 0px);
-    left: 0;
+    position: static;
+    flex: 1 1 0;
     height: auto;
     min-height: 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     border-width: 1px 0 0;
-    border-radius: 16px 16px 0 0;
-    box-shadow: 0 -10px 36px #06111acc;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -8px 24px #06111a99;
   }
 
   .dg-chat-header {
-    padding: 6px 8px 6px 14px;
+    padding: 4px 10px;
   }
 
-  .dg-chat-header small {
+  .dg-chat-header small,
+  .dg-chat-header-actions > span,
+  .dg-chat-toggle,
+  .dg-chat-peek,
+  .dg-chat-note,
+  .dg-quick-reactions {
     display: none;
   }
 
-  .dg-chat-toggle {
-    position: relative;
-    display: grid;
-    place-items: center;
-    min-width: 44px;
-    height: 44px;
-    border: 1px solid #687d81;
-    border-radius: 22px;
-    background: #142630;
-    color: #f5eee2;
-    cursor: pointer;
-    font-size: 16px;
+  .dg-chat-feed {
+    padding: 6px 10px;
+    gap: 5px;
   }
 
-  .dg-chat-toggle em {
-    position: absolute;
-    top: -4px;
-    right: -4px;
-    min-width: 18px;
-    padding: 1px 4px;
-    border-radius: 9px;
-    background: var(--dg-gold);
-    color: #17212b;
-    font-size: 10px;
-    font-style: normal;
-    font-weight: 900;
-  }
-
-  .dg-chat-peek {
-    display: block;
-    margin: 0;
-    padding: 6px 14px;
-    overflow: hidden;
-    color: #c5d5d4;
+  .dg-message {
+    padding: 5px 9px;
     font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .dg-chat-peek b {
-    color: #87c6c5;
-  }
-
-  .dg-chat-closed .dg-chat-body,
-  .dg-chat-closed .dg-chat-note,
-  .dg-chat-closed .dg-error {
-    display: none;
-  }
-
-  .dg-chat-open .dg-chat-body {
-    height: min(42vh, 330px);
-    height: min(42dvh, 330px);
-  }
-
-  .dg-chat-open .dg-chat-note {
-    display: none;
-  }
-
-  .dg-chat-open .dg-chat-header-actions > span {
-    display: none;
   }
 
   .dg-chat-form {
-    padding: 6px 10px 10px;
-  }
-
-  .dg-quick-reactions {
-    padding: 4px 10px;
+    padding: 4px 10px 6px;
   }
 }
 

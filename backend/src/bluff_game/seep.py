@@ -523,6 +523,17 @@ class SeepGame:
         self.turn_started_at = time.time()
         self.event_log.append({"type": event_type, "at": self.turn_started_at, **details})
 
+    def _live_scores(self):
+        """Match totals plus points captured so far in the deal in progress."""
+        if self.status in ("hand_complete", "finished"):
+            return dict(self.team_scores)
+        return {
+            team: self.team_scores[team]
+            + sum(card_points(card) for card in self.team_captures[team])
+            + sum(sweep["bonus"] for sweep in self.sweeps if sweep["team"] == team)
+            for team in (0, 1)
+        }
+
     def public_state(self, player_id=None):
         player = next((item for item in self.players if item.id == player_id), None)
         if player_id is not None and player is None:
@@ -564,6 +575,7 @@ class SeepGame:
             ],
             "team_scores": dict(self.team_scores),
             "hand_scores": dict(self.hand_scores),
+            "live_scores": self._live_scores(),
             "team_captures": {
                 team: {"count": len(cards), "points": sum(card_points(card) for card in cards)}
                 for team, cards in self.team_captures.items()
