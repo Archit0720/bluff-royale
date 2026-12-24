@@ -27,7 +27,7 @@ export function useRoyaleAudio(
     const audio = context.current;
     const sounds: Record<UiSound, number[]> = {
       tap: [659.25, 880],
-      confirm: [523.25, 659.25, 783.99],
+      confirm: [261.63, 329.63, 392, 523.25],
       deal: [587.33, 440],
       bet: [392, 311.13],
       fold: [246.94, 196],
@@ -75,17 +75,19 @@ export function useRoyaleAudio(
     const interval = window.setInterval(() => {
       const audio = context.current;
       if (!audio || audio.state !== 'running' || document.hidden) return;
-      const menuNotes = [261.63, 329.63, 392, 523.25, 392, 329.63, 293.66, 440];
+      const menuNotes = [261.63, 329.63, 392, 523.25, 392, 329.63, 293.66, 440, 261.63, 392, 493.88, 587.33];
       const tableNotes = [110, 146.83, 130.81, 164.81, 110, 146.83, 123.47, 164.81];
       const note = (atTable ? tableNotes : menuNotes)[beat % 8];
       beat += 1;
-      tone(audio, note, atTable ? .018 : .014, atTable ? .34 : .42, 'sine');
+      tone(audio, note, atTable ? .018 : .012, atTable ? .34 : .52, 'sine');
       if (atTable && beat % 4 === 0) {
-        tone(audio, beat % 8 === 0 ? 82.41 : 98, .022, .11, 'triangle');
+        tone(audio, beat % 8 === 0 ? 82.41 : 98, .018, .16, 'triangle');
+        tone(audio, note / 2, .006, .28, 'sine');
       } else if (!atTable && beat % 4 === 0) {
-        tone(audio, note * 1.5, .008, .22, 'triangle');
+        tone(audio, note * 1.5, .006, .26, 'triangle');
+        tone(audio, note / 2, .004, .44, 'sine');
       }
-    }, atTable ? 440 : 560);
+    }, atTable ? 440 : 720);
     return () => {
       window.clearInterval(interval);
       window.removeEventListener('pointerdown', unlock);

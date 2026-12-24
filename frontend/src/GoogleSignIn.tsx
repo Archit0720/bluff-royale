@@ -41,7 +41,7 @@ export default function GoogleSignIn({
   useEffect(() => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
     if (!clientId) {
-      setMessage('Set VITE_GOOGLE_CLIENT_ID to enable sign-in.');
+      setMessage('Google sign-in is not available right now.');
       return;
     }
 

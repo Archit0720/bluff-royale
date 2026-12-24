@@ -210,7 +210,7 @@ function App() {
   const [sound, setSound] = useState(localStorage.getItem('br_sound') !== 'off');
   const [motion, setMotion] = useState(localStorage.getItem('br_motion') !== 'off');
   const [haptics, setHaptics] = useState(localStorage.getItem('br_haptics') !== 'off');
-  const [homeTab, setHomeTab] = useState<'games' | 'history' | 'rules'>('games');
+  const [homeTab, setHomeTab] = useState<'stage' | 'history' | 'rules'>('stage');
   const [gameEntryType, setGameEntryType] = useState<'bluff' | 'teen_patti' | 'drawing_guess' | 'seep'>('bluff');
   const [usernameSetup, setUsernameSetup] = useState('');
   const [usernameSaving, setUsernameSaving] = useState(false);
@@ -855,37 +855,44 @@ function App() {
           </div>
         )}
         <header className="home-top">
-          <button className="home-profile" onClick={() => auth.status === 'signed_in' ? void openProfile() : requestEntry('profile')}>
-            {auth.status === 'signed_in' && auth.profile.picture
-              ? <img src={auth.profile.picture} alt="" referrerPolicy="no-referrer" />
-              : <span>{auth.status === 'signed_in' ? auth.profile.display_name.slice(0, 1).toUpperCase() : 'P'}</span>}
-            <div><small>PLAYER</small><b>{auth.status === 'signed_in' ? auth.profile.display_name : 'SIGN IN'}</b></div>
-          </button>
-          <button className="home-emblem" aria-label="Bluff Royale home"><span>♠</span><b>BLUFF ROYALE</b></button>
-          <button
-            className="home-announcement-button"
-            aria-label="Announcements"
-            title="Announcements"
-            onClick={() => auth.status === 'signed_in' ? void openAnnouncements() : requestEntry('profile')}
-          >
-            📣
-            {unreadAnnouncements > 0 && <b>{unreadAnnouncements}</b>}
-          </button>
-          <nav className="home-icon-nav" aria-label="Home actions">
-            <button className="home-icon-button" aria-label="Stats" title="Stats" onClick={() => auth.status === 'signed_in' ? void openProfile() : requestEntry('profile')}>▥</button>
-            <button className="home-icon-button friend-icon" aria-label="Friends" title="Friends" onClick={() => auth.status === 'signed_in' ? setScreen('friends') : requestEntry('friends')}>♧{friendRequests > 0 ? <b className="friend-request-badge">{friendRequests}</b> : friendsOnline > 0 ? <b className="friend-online-badge">{friendsOnline}</b> : null}</button>
-            <button className="home-icon-button" aria-label="Settings" title="Settings" onClick={() => setScreen('options')}>⚙</button>
-            <button className="home-icon-button" aria-label="About" title="About" onClick={() => setScreen('guide')}>i</button>
+          <div className="home-left-tools" aria-label="Player and announcements">
+            <button className="home-profile" aria-label="Profile" title="Profile" onClick={() => auth.status === 'signed_in' ? void openProfile() : setScreen('profile')}>
+              {auth.status === 'signed_in' && auth.profile.picture
+                ? <img src={auth.profile.picture} alt="" referrerPolicy="no-referrer" />
+                : <span>{auth.status === 'signed_in' ? auth.profile.display_name.slice(0, 1).toUpperCase() : 'P'}</span>}
+            </button>
+            <button className="home-announcement-button" aria-label="Announcements" title="Announcements" onClick={() => auth.status === 'signed_in' ? void openAnnouncements() : setScreen('profile')}>
+              <svg className="announcement-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l8 4V6l-8 4H4Z"/><path d="M15 9.2c1.7.1 3 1.3 3 2.8s-1.3 2.7-3 2.8M7 14v4h3l1-1"/><circle cx="4" cy="12" r="1.8"/></svg>
+              {unreadAnnouncements > 0 && <b>{unreadAnnouncements}</b>}
+            </button>
+          </div>
+          <nav className="home-icon-nav" aria-label="Game actions">
+            <button className="home-icon-button" aria-label="Stats" title="Stats" onClick={() => auth.status === 'signed_in' ? void openProfile() : setScreen('profile')}><svg className="stats-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11h3v9H5Zm5.5 0V6h3v14h-3Zm5.5 0V3h3v17h-3Z"/><path d="M3 21h18"/></svg></button>
+            <button className="home-icon-button friend-icon" aria-label="Friends" title="Friends" onClick={() => auth.status === 'signed_in' ? setScreen('friends') : requestEntry('friends')}>
+              <svg className="friends-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.5"/><path d="M3.5 19c.4-3.7 2.3-5.5 5.5-5.5s5.1 1.8 5.5 5.5H3.5Zm10.5-1.1c.3-2.4 1.7-3.8 4-3.8 2.3 0 3.7 1.4 4 3.8H14Z"/></svg>
+              {friendRequests > 0 ? <b className="friend-request-badge">{friendRequests}</b> : friendsOnline > 0 ? <b className="friend-online-badge">{friendsOnline}</b> : null}
+            </button>
+            <button className="home-icon-button" aria-label="Settings" title="Settings" onClick={() => setScreen('options')}><span className="settings-symbol" aria-hidden="true">⚙</span></button>
+            <button className="home-icon-button" aria-label="About" title="About" onClick={() => setScreen('guide')}><span className="about-symbol" aria-hidden="true">ⓘ</span></button>
           </nav>
         </header>
         {authError && <div className="auth-status" role="status">{authError}</div>}
+        {homeTab === 'stage' && (
+          <section className="home-stage" aria-label="Bluff Royale">
+            <div className="home-stage-suits" aria-hidden="true"><span>♠</span><span>♥</span><span>♣</span><span>♦</span></div>
+            <div className="home-stage-copy">
+              <span>PLAYADDA</span>
+              <h1>BLUFF <b>ROYALE</b></h1>
+              <p>Read the table. Sell the story. Catch the bluff.</p>
+            </div>
+          </section>
+        )}
         <nav className="home-tabs" aria-label="Main menu">
-          <button className={homeTab === 'games' ? 'active' : ''} onClick={() => setHomeTab('games')}><span>♠</span> GAMES</button>
-          <button className={homeTab === 'history' ? 'active' : ''} onClick={() => void openMenuHistory()}><span>◷</span> HISTORY</button>
-          <button className={homeTab === 'rules' ? 'active' : ''} onClick={() => setHomeTab('rules')}><span>▤</span> RULES</button>
+          <button className={homeTab === 'history' ? 'active' : ''} onClick={() => void openMenuHistory()}><span aria-hidden="true">◷</span><b>HISTORY</b></button>
+          <button className={homeTab === 'rules' ? 'active' : ''} onClick={() => setHomeTab('rules')}><span aria-hidden="true">▤</span><b>RULES</b></button>
         </nav>
-        {homeTab === 'games' && (
-          <section className="home-game-list" aria-label="Games">
+        {homeTab === 'stage' && (
+          <section className="home-game-list" id="home-games" aria-label="Games">
             {[
               ['♠', 'BLUFF ROYALE', 'Claim the rank, hide the cards, catch the lie.', '2–8 players', 'play'],
               ['♛', 'TEEN PATTI', 'Three cards, sharp reads, virtual-coin showdowns.', '2–8 players', 'teen-patti'],
@@ -1013,7 +1020,7 @@ function App() {
           <h2>{title}</h2>
           <p>Jump into live matchmaking or open a private room for friends.</p>
           <div className="game-entry-actions">
-            <button className="gold" disabled={busy} onClick={() => void startQuick()}><b>PLAY GAME</b><small>Quick match · real players first · bots if needed</small></button>
+            <button className="gold" disabled={busy} onClick={() => void startQuick()}><b>PLAY NOW</b><small>Find a table and start a match</small></button>
             <button className="dark" onClick={() => {
               if (auth.status !== 'signed_in') {
                 setAuthIntent('play');
@@ -1021,7 +1028,7 @@ function App() {
                 return;
               }
               setScreen(gameEntryType === 'bluff' ? 'play' : gameEntryType === 'teen_patti' ? 'teen-patti' : gameEntryType === 'drawing_guess' ? 'drawing-guess' : 'seep');
-            }}><b>CREATE A ROOM</b><small>Private code · invite friends · host controls</small></button>
+            }}><b>CREATE A ROOM</b><small>Private table · invite friends</small></button>
           </div>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
@@ -1125,9 +1132,16 @@ function App() {
           <h2>PROFILE</h2>
           {auth.status === 'signed_out' && (
             <div className="profile-signin">
-              <span className="eyebrow">ONE ACCOUNT · ALL TABLES</span>
-              <h3>Sign in to create your player profile</h3>
-              <p>Google sign-in stays private. Next, choose a unique username that cannot be changed later.</p>
+              <div className="profile-signin-card">
+                <span>♠</span>
+                <small>PLAYADDA</small>
+                <b>PLAYER PASS</b>
+              </div>
+              <div className="profile-signin-copy">
+                <span className="eyebrow">ONE ACCOUNT · ALL TABLES</span>
+                <h3>Sign in to enter the PlayAdda table</h3>
+                <p>Sign in to enter the table and reserve your unique player name.</p>
+              </div>
               <GoogleSignIn
                 onSigningIn={() => setAuth({ status: 'signing_in' })}
                 onSignedIn={(profile) => void signedIn(profile)}
@@ -1139,22 +1153,59 @@ function App() {
             <form className="profile-form username-setup" onSubmit={(event) => void saveUsername(event)}>
               <span className="eyebrow">FINAL STEP</span>
               <h3>Choose your username</h3>
-              <p>3–24 letters or numbers. This username is unique and cannot be changed without a future paid rename service.</p>
+              <p>3–24 letters or numbers. Your username becomes part of your player identity.</p>
               <label>USERNAME<input value={usernameSetup} maxLength={24} autoCapitalize="none" pattern="[A-Za-z0-9]{3,24}" required onChange={(event) => setUsernameSetup(event.target.value.replace(/[^a-zA-Z0-9]/g, '').toLowerCase())} /></label>
               <button className="gold" type="submit" disabled={usernameSaving || usernameSetup.length < 3}>{usernameSaving ? 'RESERVING…' : 'CONFIRM USERNAME'}</button>
             </form>
           )}
           {profileData && (
             <>
-              <div className="profile-identity">
-                {profileData.picture
-                  ? <img src={profileData.picture} alt="" referrerPolicy="no-referrer" />
-                  : <span>{profileData.display_name.slice(0, 1).toUpperCase()}</span>}
-                <div><b>{profileData.display_name}</b><small>{profileData.status || 'Ready for the next table'}</small></div>
+              <div className="profile-player-card">
+                <div className="profile-card-suits" aria-hidden="true"><span>♠</span><span>♥</span></div>
+                <div className="profile-identity">
+                  {profileData.picture
+                    ? <img src={profileData.picture} alt="" referrerPolicy="no-referrer" />
+                    : <span>{profileData.display_name.slice(0, 1).toUpperCase()}</span>}
+                  <div><small>PLAYER CARD</small><b>{profileData.username || profileData.display_name}</b><em>{profileData.status || 'Ready for the next table'}</em></div>
+                </div>
+              </div>
+              <div className="profile-card-skills">
+                <div className="profile-radar" aria-label="Player skill summary">
+                  {(() => {
+                    const stats = profileData.stats;
+                    const played = Math.max(1, stats.games_played || 0);
+                    const wins = (stats.bluff_wins || 0) + (stats.teen_patti_wins || 0) + (stats.drawing_guess_wins || 0);
+                    const skills = {
+                      Bluff: Math.min(100, 35 + (stats.bluff_wins || 0) * 8),
+                      Strategy: Math.min(100, 30 + wins * 7),
+                      Reading: Math.min(100, 28 + (stats.bluff_wins || 0) * 9),
+                      Streak: Math.min(100, 20 + wins * 5),
+                      Activity: Math.min(100, 18 + played * 6),
+                    };
+                    const points = Object.entries(skills).map(([label, value], index) => {
+                      const angle = (-90 + index * 72) * Math.PI / 180;
+                      const radius = 74 * (value as number) / 100;
+                      return `${150 + Math.cos(angle) * radius},${150 + Math.sin(angle) * radius}`;
+                    }).join(' ');
+                    return (
+                      <>
+                        <svg viewBox="0 0 300 300" role="img" aria-label="Skill radar chart">
+                          {[0.25, 0.5, 0.75, 1].map((scale) => <polygon key={scale} className="radar-grid" points={Object.entries(skills).map(([,], index) => { const angle = (-90 + index * 72) * Math.PI / 180; const radius = 74 * scale; return `${150 + Math.cos(angle) * radius},${150 + Math.sin(angle) * radius}`; }).join(' ')} />)}
+                          <polygon className="radar-score" points={points} />
+                          {Object.entries(skills).map(([label, value], index) => {
+                            const angle = (-90 + index * 72) * Math.PI / 180;
+                            return <text key={label} x={150 + Math.cos(angle) * 108} y={150 + Math.sin(angle) * 108} textAnchor="middle">{label}</text>;
+                          })}
+                        </svg>
+                        <div className="profile-skill-list">{Object.entries(skills).map(([label, value]) => <div key={label}><span>{label}</span><b>{value}</b></div>)}</div>
+                      </>
+                    );
+                  })()}
+                </div>
               </div>
               <form className="profile-form" onSubmit={(event) => void saveProfile(event)}>
                 {profileData.username_set
-                  ? <label>USERNAME<input value={profileData.username || profileName} readOnly /><small>Permanent. Renaming will be available as a paid feature later.</small></label>
+                  ? <label>USERNAME<input value={profileData.username || profileName} readOnly /><small>Permanent player identity.</small></label>
                   : <label>DISPLAY NAME<input value={profileName} maxLength={120} required onChange={(event) => setProfileName(event.target.value)} /></label>}
                 <label>STATUS<input value={profileStatus} maxLength={80} placeholder="A short line about you" onChange={(event) => setProfileStatus(event.target.value)} /></label>
                 <label>GOOGLE EMAIL<input value={profileData.email} readOnly aria-readonly="true" /><small>Verified by Google and read-only.</small></label>
@@ -1172,7 +1223,62 @@ function App() {
                 <article><b>{profileData.stats.drawing_guess_games || 0}</b><span>DRAW &amp; GUESS GAMES</span></article>
                 <article><b>{profileData.stats.drawing_guess_wins || 0}</b><span>DRAW &amp; GUESS WINS</span></article>
               </div>
-              <button className="dark" onClick={() => void openHistory()}>VIEW GAME HISTORY</button>
+              <div className="profile-card-actions">
+                <button className="dark" onClick={() => void openHistory()}>VIEW GAME HISTORY</button>
+                <button className="gold" type="button" onClick={() => {
+                  const card = document.querySelector('.profile-player-card') as HTMLElement | null;
+                  if (!card) return;
+                  const shareText = `${profileData.username || profileData.display_name} · ${profileData.stats.games_played} games · ${profileData.status || 'PlayAdda player'}`;
+                  const canvas = document.createElement('canvas');
+                  canvas.width = 1080;
+                  canvas.height = 1920;
+                  const ctx = canvas.getContext('2d');
+                  if (!ctx) return;
+                  const gradient = ctx.createLinearGradient(0, 0, 1080, 1920);
+                  gradient.addColorStop(0, '#183829');
+                  gradient.addColorStop(0.55, '#0a1710');
+                  gradient.addColorStop(1, '#050805');
+                  ctx.fillStyle = gradient;
+                  ctx.fillRect(0, 0, 1080, 1920);
+                  ctx.strokeStyle = '#d8b84f';
+                  ctx.lineWidth = 8;
+                  ctx.strokeRect(40, 40, 1000, 1840);
+                  ctx.fillStyle = '#d8b84f';
+                  ctx.font = '900 64px Georgia';
+                  ctx.fillText('PLAYADDA', 80, 130);
+                  ctx.fillStyle = '#fff4d2';
+                  ctx.font = '900 82px Georgia';
+                  ctx.fillText(profileData.username || profileData.display_name, 80, 360);
+                  ctx.fillStyle = '#b9c7bd';
+                  ctx.font = '32px Arial';
+                  ctx.fillText(profileData.status || 'PlayAdda player', 80, 430);
+                  ctx.fillStyle = '#d8b84f';
+                  ctx.font = '900 150px Georgia';
+                  ctx.fillText('♠', 760, 390);
+                  ctx.fillStyle = '#f2dc91';
+                  ctx.font = '900 58px Georgia';
+                  ctx.fillText(`${profileData.stats.games_played || 0} GAMES`, 80, 610);
+                  ctx.fillStyle = '#d6ded8';
+                  ctx.font = '40px Arial';
+                  ctx.fillText(`Bluff wins  ${profileData.stats.bluff_wins || 0}`, 80, 700);
+                  ctx.fillText(`Teen Patti wins  ${profileData.stats.teen_patti_wins || 0}`, 80, 770);
+                  ctx.fillText(`Draw & Guess wins  ${profileData.stats.drawing_guess_wins || 0}`, 80, 840);
+                  canvas.toBlob((blob) => {
+                    if (!blob) return;
+                    const file = new File([blob], 'playadda-player-card.png', { type: 'image/png' });
+                    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+                      void navigator.share({ title: 'My PlayAdda player card', text: shareText, files: [file] }).catch(() => undefined);
+                    } else {
+                      const url = URL.createObjectURL(blob);
+                      const link = document.createElement('a');
+                      link.href = url;
+                      link.download = 'playadda-player-card.png';
+                      link.click();
+                      URL.revokeObjectURL(url);
+                    }
+                  }, 'image/png');
+                }}>SHARE PLAYER CARD</button>
+              </div>
             </>
           )}
           {error && <div className="err" role="alert">{error}</div>}
