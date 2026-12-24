@@ -30,6 +30,10 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/auth/me/profile"
     },
     {
+      "source": "/api/auth/me/username",
+      "destination": "https://bluff-royale-kuuq.onrender.com/auth/me/username"
+    },
+    {
       "source": "/api/auth/me",
       "destination": "https://bluff-royale-kuuq.onrender.com/auth/me"
     },

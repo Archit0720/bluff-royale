@@ -36,12 +36,14 @@ export default function GoogleSignIn({
   const handlers = useRef({ onSigningIn, onSignedIn, onError });
   const [message, setMessage] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [ready, setReady] = useState(false);
   handlers.current = { onSigningIn, onSignedIn, onError };
 
   useEffect(() => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
     if (!clientId) {
-      setMessage('Google sign-in is not available right now.');
+      setReady(false);
+      setMessage('');
       return;
     }
 
@@ -77,6 +79,7 @@ export default function GoogleSignIn({
         });
         button.current.replaceChildren();
         google.accounts.id.renderButton(button.current, { theme: 'filled_black', size: 'large' });
+        setReady(true);
         setMessage('');
       } catch (error) {
         if (cancelled) return;
@@ -114,16 +117,17 @@ export default function GoogleSignIn({
 
   return (
     <div className="google-signin">
-      <div ref={button} />
-      {message && <small role="status">{message}</small>}
-      {message && (
-        <button className="google-retry" onClick={() => {
+      <div ref={button} className={ready ? 'google-native-button' : 'google-native-button is-hidden'} />
+      {!ready && (
+        <button className="google-signin-button" onClick={() => {
           setMessage('');
           setAttempt((value) => value + 1);
         }}>
-          RETRY GOOGLE SIGN-IN
+          <b aria-hidden="true">G</b>
+          <span>CONTINUE WITH GOOGLE</span>
         </button>
       )}
+      {message && <small role="status">{message}</small>}
     </div>
   );
 }

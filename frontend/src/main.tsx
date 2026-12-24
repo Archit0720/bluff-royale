@@ -1130,7 +1130,7 @@ function App() {
         <section className="profile-panel">
           <span className="eyebrow">YOUR PLAYER CARD</span>
           <h2>PROFILE</h2>
-          {auth.status === 'signed_out' && (
+          {(auth.status === 'signed_out' || auth.status === 'checking' || auth.status === 'signing_in') && (
             <div className="profile-signin">
               <div className="profile-signin-card">
                 <span>♠</span>
@@ -1158,7 +1158,7 @@ function App() {
               <button className="gold" type="submit" disabled={usernameSaving || usernameSetup.length < 3}>{usernameSaving ? 'RESERVING…' : 'CONFIRM USERNAME'}</button>
             </form>
           )}
-          {profileData && (
+          {profileData && profileData.username_set && (
             <>
               <div className="profile-player-card">
                 <div className="profile-card-suits" aria-hidden="true"><span>♠</span><span>♥</span></div>
