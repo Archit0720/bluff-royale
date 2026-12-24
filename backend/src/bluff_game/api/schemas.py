@@ -1,5 +1,14 @@
 from typing import Literal
 
+
+def clean_chat_text(value: str, limit: int, allow_empty: bool = False) -> str:
+    value = "".join(ch for ch in value.strip() if ch.isprintable())
+    value = " ".join(value.split())
+    value = value[:limit].replace("\r", " ").replace("\n", " ")
+    if not value and not allow_empty:
+        raise ValueError("Enter a valid message.")
+    return value
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..card import Rank
@@ -43,10 +52,7 @@ class SeepChatRequest(ActionRequest):
     @field_validator("text")
     @classmethod
     def normalize_text(cls, value):
-        value = value.strip()
-        if not value:
-            raise ValueError("Enter a chat message.")
-        return value
+        return clean_chat_text(value, 120)
 
 
 class DrawingGuessRequest(StrictRequest):
@@ -55,10 +61,7 @@ class DrawingGuessRequest(StrictRequest):
     @field_validator("guess")
     @classmethod
     def normalize_guess(cls, value):
-        value = value.strip()
-        if not value:
-            raise ValueError("Enter a guess or a short chat message.")
-        return value
+        return clean_chat_text(value, 100)
 
 
 class DrawingChatRequest(StrictRequest):
@@ -67,10 +70,7 @@ class DrawingChatRequest(StrictRequest):
     @field_validator("text")
     @classmethod
     def normalize_text(cls, value):
-        value = value.strip()
-        if not value:
-            raise ValueError("Enter a chat message.")
-        return value
+        return clean_chat_text(value, 100)
 
 
 class DrawingWordChoiceRequest(StrictRequest):
@@ -139,6 +139,11 @@ class AnnouncementRequest(ActionRequest):
 class PlayerReportRequest(SeatRequest):
     reason: Literal["abusive_language", "cheating", "intentional_harm", "spam", "impersonation", "other"]
     details: str = Field(default="", max_length=300)
+
+    @field_validator("details")
+    @classmethod
+    def normalize_details(cls, value):
+        return clean_chat_text(value or "", 300, allow_empty=True)
 class PlayRequest(ActionRequest):card_indices:list[int]=Field(min_length=1);claimed_rank:Rank|None=None
 class EmoteRequest(StrictRequest):
     emote: Literal[
@@ -170,10 +175,7 @@ class DialogueRequest(StrictRequest):
     def normalize_custom_text(cls, value):
         if value is None:
             return value
-        value = value.strip()
-        if not value:
-            raise ValueError("Custom table talk cannot be blank.")
-        return value
+        return clean_chat_text(value, 120)
 
     @model_validator(mode="after")
     def require_one_message(self):

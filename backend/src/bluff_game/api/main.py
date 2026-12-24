@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import time
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -44,6 +45,29 @@ app = FastAPI(
     version="0.9.0",
     lifespan=lifespan,
 )
+
+
+_rate_windows = {}
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    if request.method == "POST":
+        now = time.time()
+        key = (request.client.host if request.client else "unknown", request.url.path)
+        events = [stamp for stamp in _rate_windows.get(key, []) if now - stamp < 60]
+        limit = 20 if any(word in request.url.path for word in ("chat", "dialogue", "custom", "report")) else 120
+        if len(events) >= limit:
+            from fastapi.responses import JSONResponse
+            return JSONResponse(status_code=429, content={"detail": "Too many requests. Please wait a moment."})
+        events.append(now)
+        _rate_windows[key] = events
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://bluff-royale-kuuq.onrender.com; frame-src https://accounts.google.com; frame-ancestors 'none'"
+    return response
 
 
 app.add_middleware(

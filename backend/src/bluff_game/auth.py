@@ -630,6 +630,14 @@ class AuthService:
             target = session.get(User, target_id)
             if target is None:
                 raise KeyError("The player account was not found.")
+            from .config import ANALYTICS_ADMIN_EMAIL
+            if target.email.casefold() == ANALYTICS_ADMIN_EMAIL:
+                return {
+                    "report_id": str(uuid4()),
+                    "banned": False,
+                    "weekly_report_count": 0,
+                    "immune": True,
+                }
             report = PlayerReport(
                 id=str(uuid4()),
                 reporter_id=reporter_id,

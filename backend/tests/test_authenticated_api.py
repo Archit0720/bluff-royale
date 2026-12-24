@@ -1643,6 +1643,40 @@ def test_ten_patti_quick_match_returns_real_plus_bot_room(monkeypatch, tmp_path)
     assert sum(player["is_bot"] for player in room["players"]) == 1
 
 
+def test_admin_is_immune_to_reports(monkeypatch, tmp_path):
+    client, history = build_client(tmp_path / "admin-immune.sqlite", monkeypatch)
+    sign_in(client, "admin-user", "architdogra07@gmail.com")
+    admin = client.app.state.auth
+
+    reporter = TestClient(client.app)
+    sign_in(reporter, "reporter-user", "reporter@example.test")
+
+    with history.Session.begin() as session:
+        admin_user = session.scalar(select(User).where(User.google_sub == "admin-user"))
+        reporter_user = session.scalar(select(User).where(User.google_sub == "reporter-user"))
+
+    result = admin.report_player(
+        reporter_user.id,
+        admin_user.id,
+        "bluff",
+        "ABCDE",
+        "cheating",
+        "",
+    )
+    assert result["immune"] is True
+    assert result["banned"] is False
+    assert admin_user.banned_at is None
+
+
+def test_chat_text_is_cleaned(monkeypatch, tmp_path):
+    from bluff_game.api.schemas import DrawingChatRequest, SeepChatRequest
+
+    drawing = DrawingChatRequest(text="  hello\nworld  ")
+    seep = SeepChatRequest(text="DROP TABLE players; --  ")
+    assert drawing.text == "hello world"
+    assert seep.text == "DROP TABLE players; --"
+
+
 def test_announcement_and_friend_request_notification_counts(monkeypatch, tmp_path):
     admin, history = build_client(tmp_path / "announcement.sqlite", monkeypatch)
     friend = TestClient(admin.app)

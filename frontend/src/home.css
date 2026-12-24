@@ -454,6 +454,36 @@ body:has(.home-v2)::after {
   gap: 14px;
 }
 
+.home-support-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 1px solid #dfc45f55;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #173526ee, #08110cfa);
+  color: #f5d96f;
+  box-shadow: 0 10px 28px #0008;
+}
+
+.home-support-button span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font: 900 16px Georgia, serif;
+}
+
+.home-support-button:hover,
+.home-support-button:focus-visible {
+  transform: translateY(-3px) scale(1.06);
+  border-color: #f3d86d;
+  box-shadow: 0 14px 34px #000b, 0 0 22px #dfc45f55;
+}
+
 .home-left-tools {
   left: clamp(18px, 3vw, 42px);
   top: 96px;

@@ -865,6 +865,14 @@ function App() {
               <svg className="announcement-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l8 4V6l-8 4H4Z"/><path d="M15 9.2c1.7.1 3 1.3 3 2.8s-1.3 2.7-3 2.8M7 14v4h3l1-1"/><circle cx="4" cy="12" r="1.8"/></svg>
               {unreadAnnouncements > 0 && <b>{unreadAnnouncements}</b>}
             </button>
+            <button
+              className="home-support-button"
+              aria-label="Support"
+              title="Support: architdogra07@gmail.com"
+              onClick={() => { window.location.href = 'mailto:architdogra07@gmail.com?subject=PlayAdda%20Support&body=Type%20your%20issue%20here%20and%20share%20it%20with%20the%20support%20team.'; }}
+            >
+              <span aria-hidden="true">?</span>
+            </button>
           </div>
           <nav className="home-icon-nav" aria-label="Game actions">
             <button className="home-icon-button" aria-label="Stats" title="Stats" onClick={() => auth.status === 'signed_in' ? void openProfile() : setScreen('profile')}><svg className="stats-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11h3v9H5Zm5.5 0V6h3v14h-3Zm5.5 0V3h3v17h-3Z"/><path d="M3 21h18"/></svg></button>

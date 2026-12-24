@@ -50,6 +50,10 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/auth/logout"
     },
     {
+      "source": "/api/games/matchmaking/quick",
+      "destination": "https://bluff-royale-kuuq.onrender.com/games/matchmaking/quick"
+    },
+    {
       "source": "/api/games",
       "destination": "https://bluff-royale-kuuq.onrender.com/games"
     },
@@ -116,6 +120,10 @@
     {
       "source": "/api/games/:gameId",
       "destination": "https://bluff-royale-kuuq.onrender.com/games/:gameId"
+    },
+    {
+      "source": "/api/teen-patti/rooms/matchmaking/quick",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/matchmaking/quick"
     },
     {
       "source": "/api/teen-patti/rooms",
