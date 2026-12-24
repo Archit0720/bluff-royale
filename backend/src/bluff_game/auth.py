@@ -397,7 +397,7 @@ class AuthService:
             }
 
     def set_username(self, user_id: str, username: str):
-        normalized = "".join(ch for ch in username.strip().lower() if ch.isalnum())
+        normalized = "".join(ch for ch in username.strip() if ch.isalnum())
         if not 3 <= len(normalized) <= 24:
             raise ValueError("Username must be 3 to 24 characters.")
         with self.sessions.begin() as session:
@@ -406,7 +406,9 @@ class AuthService:
                 return None
             if user.username_set:
                 raise ValueError("Username cannot be changed after setup.")
-            existing = session.scalar(select(User).where(User.username == normalized))
+            existing = session.scalar(
+                select(User).where(User.username.ilike(normalized))
+            )
             if existing is not None:
                 raise ValueError("That username is already taken.")
             user.username = normalized

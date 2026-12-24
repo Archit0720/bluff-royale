@@ -1582,12 +1582,12 @@ def test_username_setup_is_unique_and_immutable(monkeypatch, tmp_path):
     ).status_code == 200
 
     profile = first.get("/auth/me/profile").json()
-    assert profile["username"] == "rahul07"
+    assert profile["username"] == "Rahul07"
     assert profile["username_set"] is True
 
     assert second.post(
         "/auth/me/username",
-        json={"username": "rahul07"},
+        json={"username": "RahUl07"},
         headers={"Origin": ORIGIN},
     ).status_code == 409
 

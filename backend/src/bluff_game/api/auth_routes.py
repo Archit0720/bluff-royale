@@ -26,7 +26,7 @@ class UsernameSetup(BaseModel):
     @field_validator("username")
     @classmethod
     def normalize_username(cls, value):
-        normalized = "".join(ch for ch in value.strip().lower() if ch.isalnum())
+        normalized = "".join(ch for ch in value.strip() if ch.isalnum())
         if not 3 <= len(normalized) <= 24:
             raise ValueError("Username must be 3 to 24 characters.")
         return normalized

@@ -14,6 +14,14 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/analytics/summary"
     },
     {
+      "source": "/api/analytics/announcements",
+      "destination": "https://bluff-royale-kuuq.onrender.com/analytics/announcements"
+    },
+    {
+      "source": "/api/analytics/announcements/read",
+      "destination": "https://bluff-royale-kuuq.onrender.com/analytics/announcements/read"
+    },
+    {
       "source": "/api/auth/nonce",
       "destination": "https://bluff-royale-kuuq.onrender.com/auth/nonce"
     },

@@ -1154,7 +1154,7 @@ function App() {
               <span className="eyebrow">FINAL STEP</span>
               <h3>Choose your username</h3>
               <p>3–24 letters or numbers. Your username becomes part of your player identity.</p>
-              <label>USERNAME<input value={usernameSetup} maxLength={24} autoCapitalize="none" pattern="[A-Za-z0-9]{3,24}" required onChange={(event) => setUsernameSetup(event.target.value.replace(/[^a-zA-Z0-9]/g, '').toLowerCase())} /></label>
+              <label>USERNAME<input value={usernameSetup} maxLength={24} autoCapitalize="characters" autoCorrect="off" pattern="[A-Za-z0-9]{3,24}" required onChange={(event) => setUsernameSetup(event.target.value.replace(/[^a-zA-Z0-9]/g, ''))} /></label>
               <button className="gold" type="submit" disabled={usernameSaving || usernameSetup.length < 3}>{usernameSaving ? 'RESERVING…' : 'CONFIRM USERNAME'}</button>
             </form>
           )}
@@ -1361,10 +1361,10 @@ function App() {
         {back}{accountChip()}
         <section className="settings">
           <h2>OPTIONS</h2>
-          <label>PLAYER NAME<input value={name} onChange={(event) => setName(event.target.value)} onBlur={saveName} /></label>
           <div><span>SOUND &amp; TABLE CUES<small>Original ambient tones, actions, and button clicks</small></span><button className={sound ? 'toggle on' : 'toggle'} onClick={() => { setSound(!sound); localStorage.setItem('br_sound', sound ? 'off' : 'on'); }}>{sound ? 'ON' : 'OFF'}</button></div>
           <div><span>TABLE ANIMATIONS<small>Glow and card motion</small></span><button className={motion ? 'toggle on' : 'toggle'} onClick={() => { setMotion(!motion); localStorage.setItem('br_motion', motion ? 'off' : 'on'); }}>{motion ? 'ON' : 'OFF'}</button></div>
           <div><span>HAPTIC FEEDBACK<small>Touch vibration for actions and turns</small></span><button className={haptics ? 'toggle on' : 'toggle'} onClick={() => { setHaptics(!haptics); localStorage.setItem('br_haptics', haptics ? 'off' : 'on'); }}>{haptics ? 'ON' : 'OFF'}</button></div>
+          {auth.status === 'signed_in' && <button className="settings-signout" onClick={() => void signOut()}>SIGN OUT</button>}
         </section>
       </main>
     );

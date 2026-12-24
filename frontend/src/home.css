@@ -1141,6 +1141,23 @@ body:has(.home-v2)::after {
   .menu.home-v2 .home-game-row { min-height: 150px; }
 }
 
+.settings-signout {
+  min-height: 48px;
+  margin-top: 8px;
+  border: 1px solid #a84e48;
+  border-radius: 8px;
+  background: #5a2320;
+  color: #fff0ed;
+  font-weight: 900;
+  letter-spacing: .08em;
+}
+
+.settings-signout:hover,
+.settings-signout:focus-visible {
+  border-color: #e28b82;
+  background: #76302b;
+}
+
 @media (max-width: 540px) {
   .menu.home-v2 .home-stage { width: calc(100vw - 100px); min-height: 340px; }
   .menu.home-v2 .home-stage-copy h1 b { display: block; margin-left: 0; }
