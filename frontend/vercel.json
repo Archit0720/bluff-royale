@@ -130,6 +130,10 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/matchmaking/quick"
     },
     {
+      "source": "/api/teen-patti/rooms/:gameId/leave",
+      "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId/leave"
+    },
+    {
       "source": "/api/teen-patti/rooms",
       "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms"
     },
@@ -176,6 +180,14 @@
     {
       "source": "/api/teen-patti/rooms/:gameId",
       "destination": "https://bluff-royale-kuuq.onrender.com/teen-patti/rooms/:gameId"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/matchmaking/quick",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/matchmaking/quick"
+    },
+    {
+      "source": "/api/drawing-guess/rooms/:gameId/leave",
+      "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId/leave"
     },
     {
       "source": "/api/drawing-guess/rooms",
@@ -228,6 +240,14 @@
     {
       "source": "/api/drawing-guess/rooms/:gameId",
       "destination": "https://bluff-royale-kuuq.onrender.com/drawing-guess/rooms/:gameId"
+    },
+    {
+      "source": "/api/seep/rooms/matchmaking/quick",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/matchmaking/quick"
+    },
+    {
+      "source": "/api/seep/rooms/:gameId/leave",
+      "destination": "https://bluff-royale-kuuq.onrender.com/seep/rooms/:gameId/leave"
     },
     {
       "source": "/api/seep/rooms",

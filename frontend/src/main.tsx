@@ -927,29 +927,9 @@ function App() {
     if (!ev?.at || ev.at <= eventBaseline.current.at) return;
     eventBaseline.current.at = ev.at;
     if (ev.type !== 'challenge') return;
-    const nameOf = (id: string) => game.players.find((player: any) => player.id === id)?.name || 'A player';
-    const cards: string[] = ev.revealed_cards || [];
-    setReveal({
-      key: `${ev.at}`,
-      challenger: nameOf(ev.challenger_id),
-      challenged: nameOf(ev.challenged_id),
-      loser: nameOf(ev.loser_id),
-      wasBluff: !!ev.was_bluff,
-      pile: ev.pile || 0,
-      cards,
-      claimRank: claimRankRef.current,
-      iAmChallenger: ev.challenger_id === session.playerId,
-      iAmChallenged: ev.challenged_id === session.playerId,
-      iLost: ev.loser_id === session.playerId,
-    });
-    if (fx) {
-      setShake(false);
-      const timer = window.setTimeout(() => {
-        setShake(true);
-        window.setTimeout(() => setShake(false), 650);
-      }, 1100 + cards.length * 420 + 650);
-      return () => window.clearTimeout(timer);
-    }
+    // Keep the table calm: the regular result banner shows the outcome; just a soft cue here.
+    haptic(ev.was_bluff ? 'reveal' : 'tap');
+    cueRef.current(ev.was_bluff ? 'reveal' : 'correct');
     return undefined;
   }, [latestGameEvent?.at, session?.gameId, !!game]);
 
@@ -1900,7 +1880,7 @@ function App() {
       .filter((item: any) => Date.now() / 1000 - item.created_at < 30)
       .slice(0, 5)
       .reverse();
-    const tableAnnouncement = announcement && announcement.type !== 'challenge' && describeEvent(announcement, game.players);
+    const tableAnnouncement = announcement && describeEvent(announcement, game.players);
     const toggleCard = (index: number) => {
       haptic('select');
       setSelected((current) => current.includes(index) ? current.filter((item) => item !== index) : [...current, index]);
