@@ -1187,8 +1187,9 @@ function App() {
           </section>
         )}
         <nav className="home-tabs" aria-label="Main menu">
-          <button aria-pressed={homeTab === 'history'} className={homeTab === 'history' ? 'active' : ''} onClick={() => void openMenuHistory()}><span aria-hidden="true">◷</span><b>HISTORY</b></button>
-          <button aria-pressed={homeTab === 'rules'} className={homeTab === 'rules' ? 'active' : ''} onClick={() => setHomeTab('rules')}><span aria-hidden="true">▤</span><b>RULES</b></button>
+          {homeTab !== 'stage' && <button type="button" className="home-tab-back" onClick={() => setHomeTab('stage')}><span aria-hidden="true">←</span><b>HOME</b></button>}
+          <button aria-pressed={homeTab === 'history'} className={homeTab === 'history' ? 'active' : ''} onClick={() => homeTab === 'history' ? setHomeTab('stage') : void openMenuHistory()}><span aria-hidden="true">◷</span><b>HISTORY</b></button>
+          <button aria-pressed={homeTab === 'rules'} className={homeTab === 'rules' ? 'active' : ''} onClick={() => setHomeTab(homeTab === 'rules' ? 'stage' : 'rules')}><span aria-hidden="true">▤</span><b>RULES</b></button>
         </nav>
         {homeTab === 'stage' && (
           <section className="home-game-list" id="home-games" aria-label="Games">

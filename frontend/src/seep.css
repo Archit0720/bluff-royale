@@ -970,3 +970,5 @@
   }
   .seep-fly, .seep-deal-fx, .seep-points-pop, .seep-floor-ghost, .seep-burst, .seep-celebration-broom, .seep-celebration-cards { display: none !important; }
 }
+
+.seep-floor-pickable{cursor:pointer;touch-action:manipulation}.seep-floor-picked{outline:3px solid #e3b94f;outline-offset:2px;transform:translateY(-4px);box-shadow:0 0 18px #e3b94faa;opacity:1!important}

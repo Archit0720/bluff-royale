@@ -143,6 +143,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
   const [offline, setOffline] = useState(false);
   const [muted, setMuted] = useState(loadMuted);
   const [armed, setArmed] = useState<SeepMove | null>(null);
+  const [pickedFloor, setPickedFloor] = useState<string[]>([]);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [fx, setFx] = useState<MoveFx | null>(null);
   const [floorFx, setFloorFx] = useState<Record<string, string>>({});
@@ -519,10 +520,11 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
       move.floorIds,
       move.houseValue,
     ));
-    if (result) { setSelectedCard(''); setFocusMove(null); setArmed(null); }
+    if (result) { setSelectedCard(''); setFocusMove(null); setArmed(null); setPickedFloor([]); }
   }
 
   function chooseHandCard(card: string, hasMove: boolean) {
+    setPickedFloor([]);
     setFocusMove(null);
     setArmed(null);
     const picking = selectedCard !== card;
@@ -704,7 +706,25 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
         const priority = (move?: SeepMove) => move?.seep ? 5 : move ? ({ capture: 4, build: 3, break: 2, throw: 1 }[move.action]) : 0;
         return priority(right.moves.preferred) - priority(left.moves.preferred);
       })[0] || null;
-  const selectedMoves: SeepMoves = selectedCard ? legalMoves(selectedCard) : { builds: [] };
+  const baseMoves: SeepMoves = selectedCard ? legalMoves(selectedCard) : { builds: [] };
+  // Hand-picked house: tap loose floor cards; the total with your card becomes the house value.
+  let customBuild: SeepMove | undefined;
+  if (selectedCard && pickedFloor.length && !baseMoves.capture) {
+    const chosen = (game.floor as FloorItem[]).filter((item) => item.kind === 'card' && pickedFloor.includes(item.id));
+    const total = rankValue(selectedCard) + chosen.reduce((sum, item) => sum + item.value, 0);
+    const keeper = handCards.some((card) => card !== selectedCard && rankValue(card) === total);
+    const allowed = game.status === 'opening' ? total === game.bid_value : total >= 9 && total <= 13;
+    if (chosen.length === pickedFloor.length && allowed && keeper) {
+      customBuild = { action: 'build', floorIds: chosen.map((item) => item.id), houseValue: total };
+    }
+  }
+  const selectedMoves: SeepMoves = customBuild
+    ? { ...baseMoves, builds: [customBuild], preferred: customBuild }
+    : baseMoves;
+  const canPickFloor = Boolean(selectedCard && isTurn && ['opening', 'playing'].includes(game.status) && !baseMoves.capture);
+  const pickTotal = selectedCard
+    ? rankValue(selectedCard) + (game.floor as FloorItem[]).filter((item) => pickedFloor.includes(item.id)).reduce((sum, item) => sum + item.value, 0)
+    : 0;
   const shownMove = (armed || (focusMove && selectedCard ? focusMove : selectedMoves.preferred)) || undefined;
   const suggestedFloorIds = new Set(shownMove?.floorIds || []);
   const suggestedFloorKind = shownMove?.seep ? 'seep' : shownMove?.action;
@@ -785,7 +805,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
         onFocus={() => setFocusMove(move || null)}
         onClick={() => {
           if (!move) return;
-          if (coarsePointer && !isArmed) {
+          if (coarsePointer && !isArmed && !sameMove(selectedMoves.preferred || null, move)) {
             setArmed(move);
             hap('select');
             return;
@@ -929,7 +949,13 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
                       ghost ? `seep-floor-ghost seep-ghost-${ghost}` : '',
                     ].filter(Boolean).join(' ');
                     return (
-                      <article aria-hidden={ghost ? true : undefined} aria-label={isHouse ? `${item.value} house` : `Loose ${cardName(item.card!)}`} key={ghost ? `ghost-${item.id}` : item.id} className={classes}>
+                      <article aria-hidden={ghost ? true : undefined} aria-label={isHouse ? `${item.value} house` : `Loose ${cardName(item.card!)}`} key={ghost ? `ghost-${item.id}` : item.id} className={`${classes}${!isHouse && pickedFloor.includes(item.id) ? ' seep-floor-picked' : ''}${!isHouse && canPickFloor && !ghost ? ' seep-floor-pickable' : ''}`}
+                        {...(!isHouse && canPickFloor && !ghost ? {
+                          role: 'button', tabIndex: 0,
+                          'aria-pressed': pickedFloor.includes(item.id),
+                          onClick: () => { hap('select'); setArmed(null); setPickedFloor((cur) => cur.includes(item.id) ? cur.filter((id) => id !== item.id) : [...cur, item.id]); },
+                          onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); hap('select'); setArmed(null); setPickedFloor((cur) => cur.includes(item.id) ? cur.filter((id) => id !== item.id) : [...cur, item.id]); } },
+                        } : {})}>
                         {isHouse ? (
                           <>
                             <span className="seep-house-value">{item.value}</span>
@@ -996,6 +1022,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
               <div className="seep-action-bar" onMouseLeave={() => setFocusMove(null)}>
                 <span>{!selectedCard
                   ? (game.status === 'opening' ? 'Pick the card that matches your bid.' : 'Pick a card from your hand. Only the possible moves will light up.')
+                  : pickedFloor.length ? (customBuild ? `Build a house of ${customBuild.houseValue}: tap BUILD.` : `Your card + picked cards = ${pickTotal}. Make 9–13 and keep a matching card.`)
                   : armed ? 'Floor cards for this move are highlighted. Tap the same button again to confirm.'
                   : coarsePointer ? 'Tap a lit-up move to preview it, then tap again to confirm.' : 'Possible moves are lit up, and the floor cards they use are highlighted.'}</span>
                 {actionBtn(selectedMoves.capture?.seep ? 'CAPTURE · SEEP!' : 'CAPTURE', selectedMoves.capture)}
