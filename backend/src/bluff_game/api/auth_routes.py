@@ -19,6 +19,19 @@ class GoogleCredential(BaseModel):
     nonce: str = Field(min_length=1, max_length=256)
 
 
+class UsernameSetup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=3, max_length=24)
+
+    @field_validator("username")
+    @classmethod
+    def normalize_username(cls, value):
+        normalized = "".join(ch for ch in value.strip().lower() if ch.isalnum())
+        if not 3 <= len(normalized) <= 24:
+            raise ValueError("Username must be 3 to 24 characters.")
+        return normalized
+
+
 class ProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -129,6 +142,17 @@ def update_my_profile(
     if profile is None:
         raise HTTPException(status_code=401, detail="App session is no longer valid.")
     return profile
+
+
+@router.post("/me/username")
+def setup_username(body: UsernameSetup, request: Request, identity=Depends(current_identity)):
+    try:
+        profile = request.app.state.auth.set_username(identity.user_id, body.username)
+        if profile is None:
+            raise HTTPException(status_code=401, detail="App session is no longer valid.")
+        return profile
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
 
 @router.post("/logout")

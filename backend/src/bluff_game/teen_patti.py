@@ -33,6 +33,8 @@ RANK_VALUES = {
 class TeenPattiPlayer:
     id: str
     name: str
+    is_bot: bool = False
+    picture: str | None = None
     coins: int = STARTING_COINS
     cards: tuple[Card, ...] = ()
     seen: bool = False

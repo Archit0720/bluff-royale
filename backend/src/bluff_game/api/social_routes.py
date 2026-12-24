@@ -1,10 +1,112 @@
+import time
+
 from fastapi import APIRouter, Depends, Request
 
 from .auth_routes import current_identity
 from .routes import fail
-from .schemas import FriendCodeRequest, GameInviteRequest, RespondRequest
+from .schemas import FriendCodeRequest, GameInviteRequest, PlayerReportRequest, RespondRequest, SeatRequest
 
 router = APIRouter(prefix="/social", tags=["social"])
+
+
+async def resolve_seat_user(request: Request, body: SeatRequest, identity):
+    if body.game_type == "bluff":
+        room, _ = await request.app.state.manager.get_for_room_user(body.room_code, identity.user_id)
+        if body.player_id in getattr(room, "bot_players", set()):
+            raise ValueError("Bot profiles cannot receive friend requests or reports.")
+    elif body.game_type == "teen_patti":
+        room, _ = await request.app.state.teen_patti_manager.get_for_user(body.room_code, identity.user_id)
+        if body.player_id in getattr(room, "bot_players", set()):
+            raise ValueError("Bot profiles cannot receive friend requests or reports.")
+    elif body.game_type == "drawing_guess":
+        room, _ = await request.app.state.drawing_manager._get_for_room_user(body.room_code, identity.user_id)
+    else:
+        room, _ = await request.app.state.seep_manager.get_for_user(body.room_code, identity.user_id)
+
+    if body.player_id not in getattr(room, "seat_users", {}):
+        raise KeyError("That player is not seated at this table.")
+    return room.seat_users[body.player_id]
+
+
+@router.post("/seat/profile")
+async def seat_profile(body: SeatRequest, request: Request, identity=Depends(current_identity)):
+    try:
+        target_id = await resolve_seat_user(request, body, identity)
+        profile = request.app.state.auth.public_profile_for_user(target_id)
+        if profile is None:
+            raise KeyError("The player account was not found.")
+        return profile
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
+@router.post("/seat/friend")
+async def seat_friend(body: SeatRequest, request: Request, identity=Depends(current_identity)):
+    try:
+        target_id = await resolve_seat_user(request, body, identity)
+        return {"sent": True, **request.app.state.auth.send_friend_request_to_user(identity.user_id, target_id)}
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
+@router.post("/seat/report")
+async def seat_report(body: PlayerReportRequest, request: Request, identity=Depends(current_identity)):
+    try:
+        target_id = await resolve_seat_user(request, body, identity)
+        target_profile = request.app.state.auth.public_profile_for_user(target_id)
+        result = request.app.state.auth.report_player(
+            identity.user_id,
+            target_id,
+            body.game_type,
+            body.room_code,
+            body.reason,
+            body.details.strip(),
+        )
+        reason_labels = {
+            "abusive_language": "abusive language",
+            "cheating": "using cheats or exploiting",
+            "intentional_harm": "intentional harm to gameplay",
+            "spam": "spam or repeated disruption",
+            "impersonation": "impersonation",
+            "other": "other misconduct",
+        }
+        event = {
+            "kind": "report",
+            "target_id": target_id,
+            "target_name": (target_profile or {}).get("display_name", "A player"),
+            "reason": reason_labels[body.reason],
+            "created_at": time.time(),
+        }
+        if body.game_type == "bluff":
+            room = await request.app.state.manager.get(body.room_code)
+            await request.app.state.manager.store.publish_emote(room.id, event)
+        elif body.game_type == "teen_patti":
+            room = await request.app.state.teen_patti_manager.get(body.room_code)
+            await request.app.state.teen_patti_manager.store.publish_emote(
+                request.app.state.teen_patti_manager._key(room.id), event
+            )
+        elif body.game_type == "drawing_guess":
+            room = await request.app.state.drawing_manager.get(body.room_code)
+            await request.app.state.drawing_manager.store.publish_emote(
+                request.app.state.drawing_manager._key(room.id), event
+            )
+            room.messages.append({
+                "id": f"report-{result['report_id']}",
+                "type": "system",
+                "player_name": "MODERATION NOTICE",
+                "text": f"REPORT: {target_profile.get('display_name', 'A player')} · {reason_labels[body.reason].upper()}",
+                "created_at": time.time(),
+            })
+            room.messages = room.messages[-50:]
+            await request.app.state.drawing_manager.save(room)
+        else:
+            room = await request.app.state.seep_manager.get(body.room_code)
+            await request.app.state.seep_manager.store.publish_emote(
+                request.app.state.seep_manager._key(room.id), event
+            )
+        return result
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
 
 
 @router.get("/me")

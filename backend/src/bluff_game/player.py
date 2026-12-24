@@ -3,7 +3,7 @@ from .card import Card,Rank
 ORDER={r:i for i,r in enumerate(Rank)}
 @dataclass(slots=True)
 class Player:
- id:str;name:str;hand:list[Card]=field(default_factory=list)
+ id:str;name:str;hand:list[Card]=field(default_factory=list);is_bot:bool=False;picture:str|None=None
  @property
  def card_count(self):return len(self.hand)
  def sort_hand(self):self.hand.sort(key=lambda c:(ORDER[c.rank],c.suit.value))

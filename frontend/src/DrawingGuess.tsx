@@ -3,6 +3,7 @@ import { api, ApiError } from './api';
 import type { UiSound } from './royale-audio';
 import RoomInvitePanel from './RoomInvitePanel';
 import SpectatorList from './SpectatorList';
+import PlayerActionMenu from './PlayerActionMenu';
 import './drawing-guess.css';
 
 type Props = {
@@ -328,7 +329,7 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
           <SpectatorList names={room.spectators} className="dg-spectator-list" />
           <div className="dg-lobby-players">
             {room.players.map((player: any) => (
-              <article key={player.id}><span>{player.name.slice(0, 1).toUpperCase()}</span><b>{player.name}</b><small>{room.is_host && player.id === session.playerId ? 'HOST' : 'READY'}</small></article>
+              <article key={player.id}><PlayerActionMenu player={player} gameType="drawing_guess" roomCode={room.game_id} isSelf={player.id === session.playerId}><span>{player.name.slice(0, 1).toUpperCase()}</span></PlayerActionMenu><b>{player.name}</b><small>{room.is_host && player.id === session.playerId ? 'HOST' : 'READY'}</small></article>
             ))}
             {Array.from({ length: Math.max(0, 8 - room.players.length) }).map((_, index) => (
               <article className="dg-open-seat" key={index}><span>+</span><b>OPEN SEAT</b><small>JOINING SOON</small></article>
@@ -499,7 +500,9 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
                 key={player.id}
                 className={`${player.id === game.drawer_id ? 'dg-current-drawer' : ''}${player.guessed ? ' dg-guessed' : ''}`}
               >
-                <span>{player.guessed ? '✓' : player.id === game.drawer_id ? '✎' : player.name.slice(0, 1).toUpperCase()}</span>
+                <PlayerActionMenu player={player} gameType="drawing_guess" roomCode={session.gameId} isSelf={player.id === session.playerId}>
+                  <span>{player.guessed ? '✓' : player.id === game.drawer_id ? '✎' : player.name.slice(0, 1).toUpperCase()}</span>
+                </PlayerActionMenu>
                 <b>{player.id === session.playerId ? 'YOU' : player.name}</b>
                 <small>{player.score} PTS{player.guessed ? ' · GUESSED!' : ''}</small>
               </article>
@@ -523,7 +526,7 @@ export default function DrawingGuess({ initialName, initialCode = '', playSound,
             {(game.messages || []).map((message: any) => (
               <article key={message.id} className={`dg-message dg-message-${message.type}`}>
                 {message.type !== 'system' && <b>{message.player_name}</b>}
-                <span>{message.text}</span>
+                <span className={message.player_name === 'MODERATION NOTICE' ? 'dg-report-notice' : ''}>{message.text}</span>
               </article>
             ))}
             <div ref={chatEnd} />

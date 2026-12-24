@@ -3,6 +3,7 @@ import { api, ApiError } from './api';
 import type { UiSound } from './royale-audio';
 import RoomInvitePanel from './RoomInvitePanel';
 import SpectatorList from './SpectatorList';
+import PlayerActionMenu from './PlayerActionMenu';
 import './teen-patti.css';
 
 type Props = {
@@ -17,12 +18,12 @@ const emotes = [
   ['bluff', '🤥'], ['cool', '😎'], ['fire', '🔥'], ['crown', '👑'],
 ];
 const tableTalk = [
-  ['arre_bhai', 'Bhai, confidence full… cards ka attendance zero.'],
-  ['kya_scene', 'Kya scene hai? Haath mein patte ya bas plot twist?'],
-  ['filmi_bluff', 'Picture abhi baaki hai, bluffbaaz!'],
-  ['chai_break', 'Chai thandi ho jaayegi, sach bol de.'],
-  ['seedha_bol', 'Seedha bol, warna cards gawahi denge.'],
-  ['wah_ustad', 'Ustaad, chaal hai ya hawa mein teer?'],
+  ['arre_bhai', 'Dimaag laga dost, confidence ko petrol pump pe chhod ke aaya kya?'],
+  ['kya_scene', 'Kya scene hai? Love day ki planning ya next card ki guarantee?'],
+  ['filmi_bluff', 'Aise bluff mat maro, plot bhi confused ho gaya.'],
+  ['chai_break', 'Chai garam hai, lekin tera haal bilkul thanda.'],
+  ['seedha_bol', 'Seedha bol dost, cards ne already de di hai secret.'],
+  ['wah_ustad', 'Bhai, calculator bhi keh raha hai: yeh calculation suspicious hai.'],
 ];
 const suits: Record<string, string> = { H: '♥', D: '♦', C: '♣', S: '♠' };
 const seatLayouts: Record<number, [number, number][]> = {
@@ -109,14 +110,16 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
     if (lastEmoteKey.current === key) return;
     lastEmoteKey.current = key;
     const author = room?.players?.find((player: any) => player.id === newest.player_id)?.name || newest.player_name || 'Player';
-    const text = newest.kind === 'custom'
+    const text = newest.kind === 'report'
+      ? `REPORT: ${newest.target_name} · ${newest.reason?.toUpperCase()}`
+      : newest.kind === 'custom'
       ? newest.custom_text
       : newest.kind === 'dialogue'
         ? tableTalk.find(([key]) => key === newest.dialogue)?.[1]
         : newest.kind === 'system'
           ? 'LEFT THE TABLE'
           : emotes.find(([key]) => key === newest.emote)?.[1];
-    setPopup({ key, name: author, text: text || 'Reacted' });
+    setPopup({ key, name: newest.kind === 'report' ? 'MODERATION NOTICE' : author, text: text || 'Reacted' });
     const timer = window.setTimeout(() => setPopup(null), 3000);
     return () => window.clearTimeout(timer);
   }, [room?.recent_emotes]);
@@ -291,9 +294,11 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
           <div className="tp-lobby-seats">
             {room.players.map((player: any) => (
               <article key={player.id}>
-                {player.picture
-                  ? <img className="tp-avatar" src={player.picture} alt="" referrerPolicy="no-referrer" />
-                  : <span>{player.name.slice(0, 1).toUpperCase()}</span>}
+                <PlayerActionMenu player={player} gameType="teen_patti" roomCode={room.game_id} isSelf={player.id === session.playerId} isBot={player.is_bot} picture={player.picture}>
+                  {player.picture
+                    ? <img className="tp-avatar" src={player.picture} alt="" referrerPolicy="no-referrer" />
+                    : <span>{player.name.slice(0, 1).toUpperCase()}</span>}
+                </PlayerActionMenu>
                 <b>{player.name}</b>
                 <small>{room.is_host && player.id === session.playerId ? 'HOST' : 'READY'} · {player.coins} COINS</small>
               </article>
@@ -429,9 +434,11 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
                 className={`tp-seat${player.id === game.current_player_id ? ' tp-active' : ''}${player.folded || player.eliminated ? ' tp-folded' : ''}`}
                 style={{ left: `${left}%`, top: `${top}%` }}
               >
-                {player.picture
-                  ? <img className="tp-avatar" src={player.picture} alt="" referrerPolicy="no-referrer" />
-                  : <span>{player.name.slice(0, 1).toUpperCase()}</span>}
+                <PlayerActionMenu player={player} gameType="teen_patti" roomCode={session.gameId} isSelf={player.id === session.playerId} isBot={player.is_bot} picture={player.picture}>
+                  {player.picture
+                    ? <img className="tp-avatar" src={player.picture} alt="" referrerPolicy="no-referrer" />
+                    : <span>{player.name.slice(0, 1).toUpperCase()}</span>}
+                </PlayerActionMenu>
                 <b>{player.id === session.playerId ? 'YOU' : player.name}</b>
                 <small>{player.eliminated ? 'SPECTATING' : player.folded ? 'FOLDED' : `${player.coins} COINS · POT ${player.contributed || 0}${player.seen ? ' · SEEN' : ' · BLIND'}`}</small>
               </article>

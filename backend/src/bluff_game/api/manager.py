@@ -1,3 +1,4 @@
+import random
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -5,6 +6,8 @@ from dataclasses import dataclass, field
 from ..config import ROOM_TTL_SECONDS, TURN_SECONDS
 from ..game import BluffGame, GameStatus
 from ..player import Player
+from ..card import Rank
+from ..bot_identities import bot_identity
 
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -25,6 +28,9 @@ class Room:
     seat_profiles: dict[str, dict] = field(default_factory=dict)
     spectators: dict[str, dict] = field(default_factory=dict)
     deck_count: int = 1
+    matchmaking: bool = False
+    matchmaking_deadline: float | None = None
+    bot_players: set[str] = field(default_factory=set)
 
     @property
     def status(self):
@@ -194,6 +200,139 @@ class Manager:
             },
         )
 
+    async def quick_match(self, name, user_id, profile=None, deck_count=1):
+        async with self.store.room_lock("matchmaking:bluff"):
+            matching = None
+            for room_id, room in list(getattr(self.store, "data", {}).items()):
+                if (
+                    getattr(room, "matchmaking", False)
+                    and room.game is None
+                    and room.status == GameStatus.WAITING.value
+                    and len(room.players) < 4
+                ):
+                    matching = room
+                    break
+
+            if matching is None:
+                matching, player = await self.create(name, user_id, profile, deck_count)
+                matching.matchmaking = True
+                matching.matchmaking_deadline = time.time() + 5
+                identity = bot_identity(seed=matching.id)
+                bot = Player(secrets.token_urlsafe(12), identity["name"], is_bot=True, picture=identity["picture"])
+                matching.players.append(bot)
+                matching.bot_players.add(bot.id)
+                matching.seat_profiles[bot.id] = {"display_name": identity["name"], "picture": identity["picture"], "skill": identity["skill"]}
+                await self.save(matching)
+                await self.store.touch_presence(matching.id, bot.id)
+                return matching, player
+
+            if user_id in matching.seat_users.values():
+                player = self.player_for_user(matching, user_id)
+                return matching, player
+            if len(matching.players) >= 8:
+                raise ValueError("This matchmaking table is full.")
+            if matching.game is not None:
+                raise RuntimeError("This matchmaking match has already started.")
+            for bot_id in list(getattr(matching, "bot_players", set())):
+                bot = next((item for item in matching.players if item.id == bot_id), None)
+                if bot is not None:
+                    matching.players.remove(bot)
+                matching.bot_players.discard(bot_id)
+                matching.seat_profiles.pop(bot_id, None)
+                await self.store.mark_left(matching.id, bot_id)
+            player = Player(secrets.token_urlsafe(12), name.strip())
+            matching.players.append(player)
+            matching.seat_users[player.id] = user_id
+            matching.seat_profiles[player.id] = profile or {}
+            await self.save(matching)
+            await self.store.touch_presence(matching.id, player.id)
+            self._start_quick_match(matching)
+            await self.save(matching)
+            return matching, player
+
+    def _start_quick_match(self, room):
+        if room.game is not None:
+            return
+        if len(room.players) < 2:
+            return
+        room.game = BluffGame(room.players, getattr(room, "deck_count", 1))
+        room.game.start()
+        room.started_at = time.time()
+        room.matchmaking_deadline = None
+        self.reset_timer(room)
+
+    def _run_bot_turn(self, room):
+        game = room.game
+        if game is None or game.status != GameStatus.PLAYING:
+            return
+        player = game.current_player
+        if player.id not in room.bot_players:
+            return
+
+        actions = game.available_actions(player.id)
+        skill = getattr(room, "seat_profiles", {}).get(player.id, {}).get("skill", "balanced")
+        close_bias = {"cautious": 0.10, "balanced": 0.22, "bold": 0.34, "calculated": 0.18}[skill]
+        if "close_round" in actions and random.random() < close_bias:
+            game.close_round(player.id)
+            return
+
+        if game.last_play is not None and "challenge" in actions:
+            pile_risk = len(game.pile)
+            latest_count = len(game.last_play.cards)
+            hand_pressure = max(0, 8 - len(player.hand))
+            bluff_chance = min(
+                0.62,
+                0.08 + pile_risk * 0.018 + latest_count * 0.04 + hand_pressure * 0.025,
+            )
+            if skill == "cautious":
+                bluff_chance *= 0.45
+            elif skill == "bold":
+                bluff_chance *= 1.35
+            elif skill == "calculated":
+                bluff_chance *= 1.1
+
+            if random.random() < bluff_chance:
+                game.challenge(player.id)
+                return
+            skip_bias = {"cautious": 0.58, "balanced": 0.42, "bold": 0.24, "calculated": 0.35}[skill]
+            if random.random() < skip_bias:
+                game.skip(player.id)
+                return
+
+        indices = list(range(len(player.hand)))
+        if not indices:
+            return
+        rank = game.current_rank
+        if rank is None:
+            counts = {}
+            for card in player.hand:
+                counts[card.rank] = counts.get(card.rank, 0) + 1
+            rank = max(
+                counts,
+                key=lambda item: (
+                    counts[item] * (1.25 if skill == "calculated" else 1),
+                    -list(counts).index(item) if list(counts).index(item) < len(counts) else 0,
+                    random.random(),
+                ),
+            )
+            game_rank = rank
+        else:
+            game_rank = rank
+
+        matching = [index for index, card in enumerate(player.hand) if card.rank == game_rank]
+        bluffing = [index for index, card in enumerate(player.hand) if card.rank != game_rank]
+        max_count = 3 if len(player.hand) <= 4 else 2
+        count = min(len(player.hand), random.randint(1, max_count))
+        chosen = matching[:count]
+
+        if len(chosen) < count:
+            bluff_bias = {"cautious": 0.10, "balanced": 0.24, "bold": 0.43, "calculated": 0.18}[skill]
+            if random.random() < bluff_bias:
+                chosen.extend(bluffing[:count - len(chosen)])
+            else:
+                chosen.extend([index for index in indices if index not in chosen][:count - len(chosen)])
+        game.play(player.id, chosen[:count], rank if game.current_rank is None else None)
+
     async def start(self, gid, user_id):
         async with self.store.room_lock(gid.upper()):
             room = await self.get(gid)
@@ -218,10 +357,33 @@ class Manager:
         if room.game.status == GameStatus.FINISHED:
             self.history.save(room)
         else:
-            self.reset_timer(room)
+            if (
+                getattr(room, "bot_players", set())
+                and room.game.status == GameStatus.PLAYING
+                and room.game.current_player.id in room.bot_players
+            ):
+                room.turn_deadline = time.time() + 1.5
+            else:
+                self.reset_timer(room)
         await self.save(room)
 
     async def apply_timeout(self, room):
+        if (
+            not room.game
+            and getattr(room, "matchmaking", False)
+            and getattr(room, "matchmaking_deadline", None) is not None
+            and time.time() >= room.matchmaking_deadline
+        ):
+            if not getattr(room, "bot_players", set()) and len(room.players) < 2:
+                identity = bot_identity(seed=room.id)
+                bot = Player(secrets.token_urlsafe(12), identity["name"], is_bot=True, picture=identity["picture"])
+                room.players.append(bot)
+                room.bot_players.add(bot.id)
+                room.seat_profiles[bot.id] = {"display_name": identity["name"], "picture": identity["picture"], "skill": identity["skill"]}
+            self._start_quick_match(room)
+            await self.save(room)
+            return
+
         if (
             not room.game
             or room.paused
@@ -232,6 +394,14 @@ class Manager:
             return
 
         player_id = room.game.current_player.id
+        if player_id in getattr(room, "bot_players", set()):
+            self._run_bot_turn(room)
+            if room.game.status == GameStatus.FINISHED:
+                self.history.save(room)
+            else:
+                self.reset_timer(room)
+            await self.save(room)
+            return
         if "close_round" in room.game.available_actions(player_id):
             self._pause_after_timeout(room, player_id)
         elif room.game.last_play is not None:

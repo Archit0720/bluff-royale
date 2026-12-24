@@ -41,6 +41,7 @@ export const api = {
   nonce: () => q('/auth/nonce'),
   login: (credential: string, nonce: string) => post('/auth/google', { credential, nonce }),
   me: () => q('/auth/me'),
+  setupUsername: (username: string) => post('/auth/me/username', { username }),
   profile: () => q('/auth/me/profile'),
   updateProfile: (display_name: string, status: string) =>
     q('/auth/me/profile', {
@@ -50,6 +51,8 @@ export const api = {
   logout: () => post('/auth/logout', {}),
   create: (player_name: string, deck_count = 1) =>
     post('/games', { player_name, deck_count }),
+  quickMatch: (player_name: string, deck_count = 1) =>
+    post('/games/matchmaking/quick', { player_name, deck_count }),
   join: (gameId: string, player_name: string) =>
     post(`/games/${gameId}/join`, { player_name }),
   spectate: (gameId: string) => post(`/games/${gameId}/spectate`, {}),
@@ -99,6 +102,17 @@ export const api = {
   sendFriendRequest: (friend_code: string) => post('/social/requests', { friend_code }),
   respondFriendRequest: (requestId: string, accept: boolean) =>
     post(`/social/requests/${requestId}/respond`, { accept }),
+  seatProfile: (game_type: 'bluff' | 'teen_patti' | 'drawing_guess' | 'seep', room_code: string, player_id: string) =>
+    post('/social/seat/profile', { game_type, room_code, player_id }),
+  addSeatFriend: (game_type: 'bluff' | 'teen_patti' | 'drawing_guess' | 'seep', room_code: string, player_id: string) =>
+    post('/social/seat/friend', { game_type, room_code, player_id }),
+  reportSeatPlayer: (
+    game_type: 'bluff' | 'teen_patti' | 'drawing_guess' | 'seep',
+    room_code: string,
+    player_id: string,
+    reason: 'abusive_language' | 'cheating' | 'intentional_harm' | 'spam' | 'impersonation' | 'other',
+    details: string,
+  ) => post('/social/seat/report', { game_type, room_code, player_id, reason, details }),
   removeFriend: (friendId: string) =>
     q(`/social/friends/${friendId}`, { method: 'DELETE' }),
   socialInvites: () => q('/social/invites'),
@@ -111,6 +125,10 @@ export const api = {
     post(`/social/invites/${inviteId}/respond`, { accept }),
   recordVisit: () => post('/analytics/visit', {}),
   analytics: () => q('/analytics/summary'),
+  announcements: () => q('/analytics/announcements'),
+  readAnnouncements: () => post('/analytics/announcements/read', {}),
+  createAnnouncement: (title: string, message: string, pinned = false) =>
+    post('/analytics/announcements', { title, message, pinned }),
   feedback: (message: string) => post('/feedback', { message }),
   teenPattiCreate: (player_name: string) =>
     post('/teen-patti/rooms', { player_name }),
@@ -122,6 +140,7 @@ export const api = {
     post(`/teen-patti/rooms/${gameId}/start`, { hands }),
   teenPattiNextHand: (gameId: string) =>
     post(`/teen-patti/rooms/${gameId}/next-hand`, {}),
+  teenPattiQuickMatch: () => post('/teen-patti/rooms/matchmaking/quick', {}),
   teenPattiRematch: (gameId: string, hands: 3 | 5 | 10) =>
     post(`/teen-patti/rooms/${gameId}/rematch`, { hands }),
   teenPattiSpectate: (gameId: string) =>

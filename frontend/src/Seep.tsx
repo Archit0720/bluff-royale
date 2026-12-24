@@ -3,6 +3,7 @@ import { api, ApiError } from './api';
 import type { UiSound } from './royale-audio';
 import RoomInvitePanel from './RoomInvitePanel';
 import SpectatorList from './SpectatorList';
+import PlayerActionMenu from './PlayerActionMenu';
 import './seep.css';
 
 type Props = {
@@ -19,10 +20,10 @@ const suits: Record<string, string> = { C: '♣', D: '♦', H: '♥', S: '♠' }
 const handRankOrder = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const reactions = ['😂', '😮', '👏', '🔥', '👑'];
 const talkLines = [
-  ['waah_ustad', 'Great move!'],
-  ['balle_balle', 'Seep! The floor is clean.'],
-  ['seedha_bol', 'Play your next card carefully.'],
-  ['kya_baat', 'Nice house, well built!'],
+  ['waah_ustad', 'Ustaad, woh move bhi calculate hua tha ya bas luck ne bhai bana diya?'],
+  ['balle_balle', 'Bhai, floor clear hai aur confidence full form mein.'],
+  ['seedha_bol', 'Dimaag laga dost, board pe koi free card nahi hai.'],
+  ['kya_baat', 'Kya house banaya… building permit bhi nahi liya.'],
 ];
 
 const SESSION_KEY = 'playadda-seep-session';
@@ -531,7 +532,9 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
           <div className="seep-seat-grid">
             {room.players.map((player: any, index: number) => (
               <article key={player.id}>
-                <span>{player.picture ? <img src={player.picture} alt="" /> : player.name.slice(0, 1).toUpperCase()}</span>
+                <PlayerActionMenu player={player} gameType="seep" roomCode={room.game_id} isSelf={player.id === session.playerId} picture={player.picture}>
+                  <span>{player.picture ? <img src={player.picture} alt="" /> : player.name.slice(0, 1).toUpperCase()}</span>
+                </PlayerActionMenu>
                 <b>{player.id === session.playerId ? 'YOU' : player.name}</b>
                 <small>{room.is_host && player.id === session.playerId ? 'HOST' : mode === '2v2' ? `TEAM ${index % 2 + 1}` : 'PLAYER'}</small>
               </article>
@@ -722,7 +725,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
                 {!game.floor.length && <span className="seep-empty-floor">FLOOR CLEAR</span>}
               </div>
               <div className="seep-player-rail">
-                {game.players.map((player: any) => <article key={player.id} className={`${player.is_current ? 'seep-current-player' : ''}${player.team === 0 ? ' seep-team-one' : ' seep-team-two'}`}><b>{player.id === session.playerId ? 'YOU' : player.name}</b><span>{player.card_count} cards</span><small>TEAM {player.team + 1}</small></article>)}
+                {game.players.map((player: any) => <article key={player.id} className={`${player.is_current ? 'seep-current-player' : ''}${player.team === 0 ? ' seep-team-one' : ' seep-team-two'}`}><PlayerActionMenu player={player} gameType="seep" roomCode={session.gameId} isSelf={player.id === session.playerId}><b>{player.id === session.playerId ? 'YOU' : player.name}</b></PlayerActionMenu><span>{player.card_count} cards</span><small>TEAM {player.team + 1}</small></article>)}
               </div>
             </>
           )}
@@ -778,6 +781,9 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
             {messages.length ? messages.map((item: any, index: number) => {
               const author = room.players.find((player: any) => player.id === item.player_id)?.name || item.player_name || 'Player';
               const text = item.kind === 'custom' ? item.custom_text : item.kind === 'dialogue' ? talkLines.find(([key]) => key === item.dialogue)?.[1] : item.kind === 'system' ? item.system_event : item.emote;
+              if (item.kind === 'report') {
+                return <article className="seep-chat-message seep-report-notice" key={`${item.target_id}-${item.created_at || index}`}><b>MODERATION NOTICE</b><span>REPORT: {item.target_name} · {item.reason?.toUpperCase()}</span></article>;
+              }
               return <article className="seep-chat-message" key={`${item.player_id}-${item.created_at || index}`}><b>{author}</b><span>{text || 'Reacted'}</span></article>;
             }) : <p>The table is quiet. Start the banter.</p>}
           </div>

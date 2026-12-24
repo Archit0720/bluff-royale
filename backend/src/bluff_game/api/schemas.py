@@ -122,6 +122,23 @@ class GameInviteRequest(ActionRequest):
 
 class RespondRequest(ActionRequest):
     accept: bool
+
+
+class SeatRequest(ActionRequest):
+    game_type: Literal["bluff", "teen_patti", "drawing_guess", "seep"]
+    room_code: str = Field(min_length=5, max_length=12)
+    player_id: str = Field(min_length=1, max_length=64)
+
+
+class AnnouncementRequest(ActionRequest):
+    title: str = Field(min_length=1, max_length=120)
+    message: str = Field(min_length=1, max_length=1000)
+    pinned: bool = False
+
+
+class PlayerReportRequest(SeatRequest):
+    reason: Literal["abusive_language", "cheating", "intentional_harm", "spam", "impersonation", "other"]
+    details: str = Field(default="", max_length=300)
 class PlayRequest(ActionRequest):card_indices:list[int]=Field(min_length=1);claimed_rank:Rank|None=None
 class EmoteRequest(StrictRequest):
     emote: Literal[

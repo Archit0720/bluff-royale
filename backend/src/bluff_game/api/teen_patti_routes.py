@@ -14,6 +14,26 @@ from .schemas import (
 
 router = APIRouter(prefix="/teen-patti/rooms", tags=["teen-patti"])
 
+@router.post("/matchmaking/quick")
+async def quick_match(
+    request: Request,
+    identity=Depends(current_identity),
+):
+    try:
+        profile = request.app.state.auth.profile(identity.user_id) or {}
+        room, player = await manager(request).quick_match(
+            identity.user_id,
+            profile.get("display_name", "Player"),
+            profile,
+        )
+        return {
+            "game_id": room.id,
+            "player_id": player.id,
+            "player_name": player.name,
+            "matchmaking": True,
+        }
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
 
 def manager(request):
     return request.app.state.teen_patti_manager

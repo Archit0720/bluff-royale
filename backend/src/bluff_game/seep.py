@@ -502,7 +502,6 @@ class SeepGame:
         self.deal_history.append({
             "hand_number": self.hand_number,
             "hand_scores": dict(self.hand_scores),
-            "deal_history": list(self.deal_history),
             "team_scores": dict(self.team_scores),
             "sweeps": list(self.sweeps),
         })

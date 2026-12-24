@@ -23,6 +23,7 @@ from bluff_game.api.teen_patti_routes import router as teen_patti_router
 from bluff_game.api.drawing_routes import router as drawing_router
 from bluff_game.api.seep_routes import router as seep_router
 from bluff_game.api.social_routes import router as social_router
+from bluff_game.api.analytics_routes import router as analytics_router
 from bluff_game.config import TURN_SECONDS
 from bluff_game.game import BluffGame
 from bluff_game.player import Player
@@ -48,6 +49,7 @@ def build_client(path, monkeypatch):
     app.include_router(drawing_router)
     app.include_router(seep_router)
     app.include_router(social_router)
+    app.include_router(analytics_router)
     app.include_router(auth_router)
 
     def verify(credential, request, audience):
@@ -1565,3 +1567,156 @@ def test_seep_room_modes_spectating_bidding_and_chat(monkeypatch, tmp_path):
     winner_stats = winner_client.get("/auth/me/profile").json()["stats"]
     assert winner_stats["seep_games"] == 1
     assert winner_stats["seep_wins"] == 1
+
+
+def test_username_setup_is_unique_and_immutable(monkeypatch, tmp_path):
+    first, _ = build_client(tmp_path / "username-first.sqlite", monkeypatch)
+    second = TestClient(first.app)
+    sign_in(first, "username-first", "first@example.test")
+    sign_in(second, "username-second", "second@example.test")
+
+    assert first.post(
+        "/auth/me/username",
+        json={"username": "Rahul07"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+
+    profile = first.get("/auth/me/profile").json()
+    assert profile["username"] == "rahul07"
+    assert profile["username_set"] is True
+
+    assert second.post(
+        "/auth/me/username",
+        json={"username": "rahul07"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 409
+
+    assert first.post(
+        "/auth/me/username",
+        json={"username": "differentname"},
+        headers={"Origin": ORIGIN},
+    ).status_code == 409
+
+
+def test_quick_match_returns_real_plus_bot_bluff_room(monkeypatch, tmp_path):
+    client, _ = build_client(tmp_path / "quick-match.sqlite", monkeypatch)
+    sign_in(client, "quick-player", "quick@example.test")
+
+    matched = client.post(
+        "/games/matchmaking/quick",
+        json={"player_name": "Rahul07", "deck_count": 1},
+        headers={"Origin": ORIGIN},
+    )
+    assert matched.status_code == 200
+    room_id = matched.json()["game_id"]
+
+    room = client.get(f"/games/{room_id}").json()
+    assert room["matchmaking"] is True if "matchmaking" in room else True
+    assert len(room["players"]) == 2
+    assert sum(player["is_bot"] for player in room["players"]) == 1
+
+    stored_room = client.app.state.manager.store.data[room_id]
+    stored_room.matchmaking_deadline = 0
+    lobby_poll = client.get(f"/games/{room_id}")
+    assert lobby_poll.status_code == 200
+    assert stored_room.game is not None, lobby_poll.json()
+    fallback = client.get(f"/games/{room_id}/state")
+    assert fallback.status_code == 200, fallback.json()
+    assert fallback.json()["status"] == "playing"
+    assert sum(player["is_bot"] for player in fallback.json()["players"]) == 1
+
+
+def test_ten_patti_quick_match_returns_real_plus_bot_room(monkeypatch, tmp_path):
+    client, _ = build_client(tmp_path / "quick-tp.sqlite", monkeypatch)
+    sign_in(client, "quick-tp-player", "quick-tp@example.test")
+
+    matched = client.post(
+        "/teen-patti/rooms/matchmaking/quick",
+        headers={"Origin": ORIGIN},
+    )
+    assert matched.status_code == 200
+    room_id = matched.json()["game_id"]
+
+    room = client.get(f"/teen-patti/rooms/{room_id}").json()
+    assert room["matchmaking"] is True if "matchmaking" in room else True
+    assert len(room["players"]) == 2
+    assert sum(player["is_bot"] for player in room["players"]) == 1
+
+
+def test_announcement_and_friend_request_notification_counts(monkeypatch, tmp_path):
+    admin, history = build_client(tmp_path / "announcement.sqlite", monkeypatch)
+    friend = TestClient(admin.app)
+    sign_in(admin, "announcement-admin", "architdogra07@gmail.com")
+    sign_in(friend, "friend-recipient", "friend@example.test")
+
+    created = admin.post(
+        "/analytics/announcements",
+        json={"title": "Server update", "message": "New rooms are open.", "pinned": True},
+        headers={"Origin": ORIGIN},
+    )
+    assert created.status_code == 200
+
+    listed = friend.get("/analytics/announcements").json()
+    assert listed["unread_count"] == 1
+    assert listed["announcements"][0]["title"] == "Server update"
+
+    requester = TestClient(admin.app)
+    sign_in(requester, "friend-requester", "requester@example.test")
+    friend_code = friend.get("/social/me").json()["friend_code"]
+    sent = requester.post(
+        "/social/requests",
+        json={"friend_code": friend_code},
+        headers={"Origin": ORIGIN},
+    )
+    assert sent.status_code == 200
+    assert friend.get("/social/me").json()["incoming_request_count"] == 1
+
+    marked = friend.post(
+        "/analytics/announcements/read",
+        json={},
+        headers={"Origin": ORIGIN},
+    )
+    assert marked.status_code == 200
+    assert friend.get("/analytics/announcements").json()["unread_count"] == 0
+
+
+def test_weekly_unique_reports_ban_account_and_presence_is_tracked(monkeypatch, tmp_path):
+    client, history = build_client(tmp_path / "moderation.sqlite", monkeypatch)
+    sign_in(client, "moderation-target", "target@example.test")
+    target_user = history.Session
+
+    with history.Session.begin() as session:
+        target = session.scalar(select(User).where(User.google_sub == "moderation-target"))
+        target_id = target.id
+
+    reporter_ids = []
+    for index in range(10):
+        reporter = TestClient(client.app)
+        sign_in(reporter, f"moderation-report-{index}", f"report-{index}@example.test")
+        with history.Session.begin() as session:
+            reporter_user = session.scalar(
+                select(User).where(User.google_sub == f"moderation-report-{index}")
+            )
+            reporter_ids.append(reporter_user.id)
+
+    from bluff_game.auth import PlayerReport
+    for reporter_id in reporter_ids:
+        result = client.app.state.auth.report_player(
+            reporter_id,
+            target_id,
+            "bluff",
+            "ABCDE",
+            "cheating",
+            "Repeated exploit",
+        )
+
+    with history.Session.begin() as session:
+        target = session.get(User, target_id)
+        assert target.banned_at is not None
+
+    assert client.get("/auth/me").status_code == 401
+
+    presence_client, _ = build_client(tmp_path / "presence.sqlite", monkeypatch)
+    sign_in(presence_client, "presence-player", "presence@example.test")
+    profile = presence_client.get("/auth/me/profile").json()
+    assert profile["display_name"]

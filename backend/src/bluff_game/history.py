@@ -107,6 +107,30 @@ class History:
                 )
                 connection.execute(
                     text(
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at "
+                        "DOUBLE PRECISION"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_at "
+                        "DOUBLE PRECISION"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS username "
+                        "VARCHAR(24)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS username_set "
+                        "BOOLEAN NOT NULL DEFAULT FALSE"
+                    )
+                )
+                connection.execute(
+                    text(
                         "ALTER TABLE matches ADD COLUMN IF NOT EXISTS game_type "
                         "VARCHAR(24) NOT NULL DEFAULT 'bluff'"
                     )
@@ -143,6 +167,22 @@ class History:
                 if "friend_code" not in columns:
                     connection.execute(
                         text("ALTER TABLE users ADD COLUMN friend_code VARCHAR(12)")
+                    )
+                if "last_seen_at" not in columns:
+                    connection.execute(
+                        text("ALTER TABLE users ADD COLUMN last_seen_at FLOAT")
+                    )
+                if "banned_at" not in columns:
+                    connection.execute(
+                        text("ALTER TABLE users ADD COLUMN banned_at FLOAT")
+                    )
+                if "username" not in columns:
+                    connection.execute(
+                        text("ALTER TABLE users ADD COLUMN username VARCHAR(24)")
+                    )
+                if "username_set" not in columns:
+                    connection.execute(
+                        text("ALTER TABLE users ADD COLUMN username_set BOOLEAN NOT NULL DEFAULT 0")
                     )
                 match_columns = {
                     column["name"]
@@ -192,6 +232,12 @@ class History:
                 text(
                     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_friend_code "
                     "ON users (friend_code)"
+                )
+            )
+            connection.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username "
+                    "ON users (username)"
                 )
             )
         self.Session = sessionmaker(self.engine)

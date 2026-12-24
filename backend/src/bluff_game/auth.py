@@ -41,6 +41,8 @@ class User(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     google_sub: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     email: Mapped[str] = mapped_column(String(320))
+    username: Mapped[str | None] = mapped_column(String(24), unique=True, nullable=True, index=True)
+    username_set: Mapped[bool] = mapped_column(default=False, server_default="0")
     display_name: Mapped[str] = mapped_column(String(120), default="Player")
     picture: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     status: Mapped[str] = mapped_column(String(80), default="", server_default="")
@@ -49,6 +51,8 @@ class User(Base):
         unique=True,
         nullable=True,
     )
+    last_seen_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+    banned_at: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class FriendRequest(Base):
@@ -107,6 +111,41 @@ class AppSession(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     expires_at: Mapped[float] = mapped_column(Float, index=True)
     revoked_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class Announcement(Base):
+    __tablename__ = "announcements"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    title: Mapped[str] = mapped_column(String(120))
+    message: Mapped[str] = mapped_column(String(1000))
+    pinned: Mapped[bool] = mapped_column(default=False, server_default="0")
+    created_at: Mapped[float] = mapped_column(Float)
+    expires_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class AnnouncementRead(Base):
+    __tablename__ = "announcement_reads"
+
+    announcement_id: Mapped[str] = mapped_column(
+        ForeignKey("announcements.id"),
+        primary_key=True,
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    read_at: Mapped[float] = mapped_column(Float)
+
+
+class PlayerReport(Base):
+    __tablename__ = "player_reports"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    reporter_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    target_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    game_type: Mapped[str] = mapped_column(String(24))
+    room_code: Mapped[str] = mapped_column(String(12))
+    reason: Mapped[str] = mapped_column(String(80))
+    details: Mapped[str] = mapped_column(String(300))
+    created_at: Mapped[float] = mapped_column(Float)
 
 
 @dataclass(frozen=True)
@@ -235,6 +274,8 @@ class AuthService:
             if user is None:
                 return None
             return {
+                "username": user.username,
+                "username_set": user.username_set,
                 "display_name": user.display_name,
                 "picture": user.picture,
                 "status": user.status,
@@ -325,6 +366,8 @@ class AuthService:
                 if row.get("user_id") == user_id
             )
             return {
+                "username": user.username,
+                "username_set": user.username_set,
                 "display_name": user.display_name,
                 "picture": user.picture,
                 "status": user.status,
@@ -352,6 +395,24 @@ class AuthService:
                     "teen_patti_lost": sum(row.get("lost", 0) for row in own_rows),
                 },
             }
+
+    def set_username(self, user_id: str, username: str):
+        normalized = "".join(ch for ch in username.strip().lower() if ch.isalnum())
+        if not 3 <= len(normalized) <= 24:
+            raise ValueError("Username must be 3 to 24 characters.")
+        with self.sessions.begin() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                return None
+            if user.username_set:
+                raise ValueError("Username cannot be changed after setup.")
+            existing = session.scalar(select(User).where(User.username == normalized))
+            if existing is not None:
+                raise ValueError("That username is already taken.")
+            user.username = normalized
+            user.username_set = True
+            user.display_name = normalized
+        return self.account_profile(user_id)
 
     def update_profile(self, user_id: str, display_name: str, status: str):
         with self.sessions.begin() as session:
@@ -429,17 +490,180 @@ class AuthService:
                     "display_name": other.display_name,
                     "friend_code": other.friend_code,
                     "picture": other.picture,
+                    "online": bool(other.last_seen_at and other.last_seen_at > time.time() - 60),
                     "created_at": request.created_at,
                 }
                 (incoming if request.recipient_id == user_id else outgoing).append(
                     result
                 )
             friends.sort(key=lambda item: item["display_name"].casefold())
+            incoming_count = len(incoming)
             return {
                 "friend_code": user.friend_code,
+                "incoming_request_count": incoming_count,
                 "friends": friends,
                 "incoming_requests": incoming,
                 "outgoing_requests": outgoing,
+            }
+
+    def announcements_for_user(self, user_id: str):
+        with self.sessions() as session:
+            now = time.time()
+            announcements = session.scalars(
+                select(Announcement)
+                .where(
+                    or_(
+                        Announcement.expires_at.is_(None),
+                        Announcement.expires_at > now,
+                    )
+                )
+                .order_by(Announcement.pinned.desc(), Announcement.created_at.desc())
+            ).all()
+            unread = 0
+            items = []
+            for item in announcements:
+                read = session.get(AnnouncementRead, (item.id, user_id))
+                if read is None:
+                    unread += 1
+                items.append({
+                    "id": item.id,
+                    "title": item.title,
+                    "message": item.message,
+                    "pinned": item.pinned,
+                    "created_at": item.created_at,
+                    "read": read is not None,
+                })
+            return {"announcements": items, "unread_count": unread}
+
+    def mark_announcements_read(self, user_id: str):
+        now = time.time()
+        with self.sessions.begin() as session:
+            announcements = session.scalars(select(Announcement)).all()
+            for item in announcements:
+                if session.get(AnnouncementRead, (item.id, user_id)) is None:
+                    session.add(AnnouncementRead(
+                        announcement_id=item.id,
+                        user_id=user_id,
+                        read_at=now,
+                    ))
+        return {"read": True}
+
+    def create_announcement(self, title: str, message: str, pinned: bool = False, expires_at: float | None = None):
+        with self.sessions.begin() as session:
+            item = Announcement(
+                id=str(uuid4()),
+                title=title.strip()[:120],
+                message=message.strip()[:1000],
+                pinned=pinned,
+                created_at=time.time(),
+                expires_at=expires_at,
+            )
+            if not item.title or not item.message:
+                raise ValueError("Announcement title and message are required.")
+            session.add(item)
+            session.flush()
+            return {
+                "id": item.id,
+                "title": item.title,
+                "message": item.message,
+                "pinned": item.pinned,
+                "created_at": item.created_at,
+            }
+
+    def public_profile_for_user(self, user_id: str):
+        with self.sessions() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                return None
+            return {
+                "id": user.id,
+                "display_name": user.display_name,
+                "picture": user.picture,
+                "status": user.status,
+            }
+
+    def send_friend_request_to_user(self, user_id: str, target_user_id: str):
+        with self.sessions.begin() as session:
+            user = session.get(User, user_id)
+            target = session.get(User, target_user_id)
+            if user is None or target is None:
+                raise KeyError("The player account was not found.")
+            if target.id == user_id:
+                raise ValueError("You cannot add yourself as a friend.")
+            user_low, user_high = self._friend_pair(user_id, target.id)
+            if session.get(Friendship, (user_low, user_high)) is not None:
+                raise ValueError("You are already friends.")
+            existing = session.scalar(
+                select(FriendRequest).where(
+                    or_(
+                        and_(
+                            FriendRequest.requester_id == user_id,
+                            FriendRequest.recipient_id == target.id,
+                        ),
+                        and_(
+                            FriendRequest.requester_id == target.id,
+                            FriendRequest.recipient_id == user_id,
+                        ),
+                    )
+                )
+            )
+            if existing is not None:
+                raise ValueError("A friend request is already pending.")
+            request = FriendRequest(
+                id=str(uuid4()),
+                requester_id=user_id,
+                recipient_id=target.id,
+                created_at=time.time(),
+            )
+            session.add(request)
+            session.flush()
+            return {"request_id": request.id, "display_name": target.display_name}
+
+    def report_player(self, reporter_id: str, target_id: str, game_type: str, room_code: str, reason: str, details: str):
+        if reporter_id == target_id:
+            raise ValueError("You cannot report yourself.")
+        with self.sessions.begin() as session:
+            if session.get(User, reporter_id) is None or session.get(User, target_id) is None:
+                raise KeyError("The player account was not found.")
+            target = session.get(User, target_id)
+            if target is None:
+                raise KeyError("The player account was not found.")
+            report = PlayerReport(
+                id=str(uuid4()),
+                reporter_id=reporter_id,
+                target_id=target_id,
+                game_type=game_type,
+                room_code=room_code,
+                reason=reason,
+                details=details,
+                created_at=time.time(),
+            )
+            session.add(report)
+            session.flush()
+
+            cutoff = time.time() - 7 * 24 * 60 * 60
+            recent_reports = session.scalars(
+                select(PlayerReport).where(
+                    PlayerReport.target_id == target_id,
+                    PlayerReport.created_at >= cutoff,
+                )
+            ).all()
+            unique_reporters = {item.reporter_id for item in recent_reports}
+            banned = len(unique_reporters) >= 10
+            if banned:
+                target.banned_at = time.time()
+                session.execute(
+                    update(AppSession)
+                    .where(
+                        AppSession.user_id == target_id,
+                        AppSession.revoked_at.is_(None),
+                    )
+                    .values(revoked_at=time.time())
+                )
+            return {
+                "report_id": report.id,
+                "banned": banned,
+                "weekly_report_count": len(unique_reporters),
             }
 
     def send_friend_request(self, user_id: str, friend_code: str):
@@ -615,15 +839,24 @@ class AuthService:
     def identity_for_token(self, token: str | None):
         if not token:
             return None
-        with self.sessions() as session:
-            row = session.scalar(
+        now = time.time()
+        with self.sessions.begin() as session:
+            user_id = session.scalar(
                 select(AppSession.user_id).where(
                     AppSession.token_hash == _digest(token),
-                    AppSession.expires_at > time.time(),
+                    AppSession.expires_at > now,
                     AppSession.revoked_at.is_(None),
                 )
             )
-            return Identity(row) if row else None
+            if user_id is None:
+                return None
+            user = session.get(User, user_id)
+            if user is None:
+                return None
+            if user.banned_at is not None:
+                return None
+            user.last_seen_at = now
+            return Identity(user_id)
 
     def revoke(self, token: str | None):
         if not token:

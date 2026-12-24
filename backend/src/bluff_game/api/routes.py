@@ -16,6 +16,30 @@ from .schemas import (
 router = APIRouter(prefix="/games", tags=["games"])
 
 
+@router.post("/matchmaking/quick")
+async def quick_match(
+    body: CreateRoomRequest,
+    request: Request,
+    identity=Depends(current_identity),
+):
+    try:
+        profile = request.app.state.auth.profile(identity.user_id) or {}
+        room, player = await manager(request).quick_match(
+            body.player_name,
+            identity.user_id,
+            profile,
+            body.deck_count,
+        )
+        return {
+            "game_id": room.id,
+            "player_id": player.id,
+            "player_name": player.name,
+            "matchmaking": True,
+        }
+    except (KeyError, PermissionError, ValueError, RuntimeError) as error:
+        raise fail(error) from error
+
+
 def manager(request):
     return request.app.state.manager
 
@@ -42,6 +66,7 @@ def state(room, player_id, presence):
         {
             **item,
             "picture": getattr(room, "seat_profiles", {}).get(item["id"], {}).get("picture"),
+            "is_bot": item["id"] in getattr(room, "bot_players", set()),
             "presence": presence.get(item["id"], "online"),
             "on_hold": room.paused_by == item["id"],
             "forfeited": bool(
@@ -119,6 +144,7 @@ async def room(
                     "name": item.name,
                     "card_count": item.card_count,
                     "picture": getattr(game_room, "seat_profiles", {}).get(item.id, {}).get("picture"),
+                    "is_bot": item.id in getattr(game_room, "bot_players", set()),
                     "presence": presence.get(item.id, "online"),
                     "on_hold": game_room.paused_by == item.id,
                     "forfeited": bool(

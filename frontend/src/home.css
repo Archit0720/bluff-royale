@@ -1,3 +1,24 @@
+body:has(.home-v2)::before,
+body:has(.home-v2)::after {
+  content: "♠  ♥  ♣  ♦";
+  position: fixed;
+  z-index: 0;
+  color: #e3b94f16;
+  font: 900 70px Georgia, serif;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: home-card-drift 18s linear infinite;
+}
+
+body:has(.home-v2)::before { left: -120px; top: 24%; }
+body:has(.home-v2)::after { right: -160px; bottom: 18%; animation-direction: reverse; animation-duration: 24s; }
+
+@keyframes home-card-drift {
+  0% { transform: translateX(-40px) rotate(-8deg); }
+  50% { transform: translateX(180px) rotate(8deg); }
+  100% { transform: translateX(-40px) rotate(-8deg); }
+}
+
 .menu.home-v2 {
   display: flex;
   flex-direction: column;
