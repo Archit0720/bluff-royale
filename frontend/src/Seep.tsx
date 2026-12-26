@@ -1156,7 +1156,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
         </div>
       </details>
       {!wide && (
-        <DraggableChatLauncher storageKey="seep-chat-launcher-y" className="draggable-chat-anchor seep-chat-float">
+        <DraggableChatLauncher storageKey="seep-chat-launcher-y-v2" className="draggable-chat-anchor seep-chat-float">
           <button type="button" data-chat-drag-handle className="seep-chat-float-btn" aria-expanded={chatOpen} aria-controls="seep-chat-popup" aria-label={`${chatOpen ? 'Close' : 'Open'} table talk${unread ? `, ${unread} new` : ''}`} onClick={() => { hap('tap'); setChatOpen((open) => !open); }}>
             <span aria-hidden="true">💬</span>{unread > 0 && <i aria-hidden="true">{unread > 9 ? '9+' : unread}</i>}
           </button>
