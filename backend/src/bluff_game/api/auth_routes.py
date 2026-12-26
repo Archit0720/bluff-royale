@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..auth import AuthenticationError
+from ..avatars import FREE_AVATARS
 from ..config import (
     ALLOWED_ORIGINS,
     APP_ENV,
@@ -36,6 +37,7 @@ class ProfileUpdate(BaseModel):
 
     display_name: str = Field(min_length=1, max_length=120)
     status: str = Field(default="", max_length=80)
+    avatar_id: str | None = None
 
     @field_validator("display_name")
     @classmethod
@@ -49,6 +51,13 @@ class ProfileUpdate(BaseModel):
     @classmethod
     def normalize_status(cls, value):
         return value.strip()
+
+    @field_validator("avatar_id")
+    @classmethod
+    def validate_avatar(cls, value):
+        if value is not None and value not in FREE_AVATARS:
+            raise ValueError("Choose one of the available free avatars.")
+        return value
 
 
 def _require_same_origin(request: Request):
@@ -137,6 +146,8 @@ def update_my_profile(
         identity.user_id,
         body.display_name,
         body.status,
+        body.avatar_id,
+        update_avatar="avatar_id" in body.model_fields_set,
     )
     if profile is None:
         raise HTTPException(status_code=401, detail="App session is no longer valid.")

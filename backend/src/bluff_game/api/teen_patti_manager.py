@@ -15,6 +15,13 @@ from ..matchmaking import (
     open_search,
     search_plan,
 )
+from .missed_turns import (
+    MISSED_TURN_LIMIT,
+    announce_auto_takeover,
+    hand_over_to_bot,
+    record_missed_turn,
+    reset_missed_turns,
+)
 from ..teen_patti import (
     ANTE,
     MAX_PLAYERS,
@@ -51,6 +58,8 @@ class TeenPattiRoom:
     bot_arrivals: list[float] = field(default_factory=list)
     bot_act_at: float | None = None
     turn_key: tuple | None = None
+    missed_turns: dict[str, int] = field(default_factory=dict)
+    auto_kicked_users: set[str] = field(default_factory=set)
 
     @property
     def status(self):
@@ -82,6 +91,10 @@ class TeenPattiManager:
         await self.store.set(self._key(room.id), room, ROOM_TTL_SECONDS)
 
     def player_for_user(self, room, user_id):
+        if user_id in getattr(room, "auto_kicked_users", set()):
+            raise PermissionError(
+                "You were removed from this quick match after missing three turns."
+            )
         player_id = next(
             (player_id for player_id, owner_id in room.seat_users.items()
              if owner_id == user_id),
@@ -169,6 +182,26 @@ class TeenPattiManager:
 
         if now < room.turn_deadline:
             return
+        if getattr(room, "matchmaking", False):
+            missed_turns = record_missed_turn(room, actor.id)
+            if missed_turns >= MISSED_TURN_LIMIT:
+                hand_over_to_bot(room, actor.id)
+                room.game._record(
+                    {
+                        "type": "missed_turn_takeover",
+                        "player_id": actor.id,
+                        "missed_turns": missed_turns,
+                    }
+                )
+                await announce_auto_takeover(
+                    self.store,
+                    self._key(room.id),
+                    actor.id,
+                )
+                self._sync_clock(room)
+                await self.save(room)
+                return
+
         action = teen_patti_auto_action(room.game, actor)
         if action is None:
             room.turn_deadline = now + TEEN_PATTI_TURN_SECONDS
@@ -503,6 +536,7 @@ class TeenPattiManager:
             if room.status != "playing":
                 raise RuntimeError("There is no active Teen Patti hand.")
             room.game.act(player.id, action)
+            reset_missed_turns(room, player.id)
             if room.game.status == "finished":
                 self._finish_hand(room)
             self._sync_clock(room)

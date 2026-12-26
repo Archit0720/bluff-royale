@@ -18,6 +18,7 @@ import HomeBackdrop from './HomeBackdrop';
 import AdminLogs from './AdminLogs';
 import PlayerCardView, { ShareCardButton, SkillRadar } from './PlayerCard';
 import { toCardData } from './playerCardImage';
+import { FREE_AVATARS, type AvatarId } from './freeAvatars';
 import { haptic, setHapticsEnabled } from './haptics';
 import './style.css';
 import './entry-flow.css';
@@ -51,7 +52,7 @@ type Screen =
 type Session = { gameId: string; playerId: string; name: string; spectating?: boolean };
 type GameType = 'bluff' | 'teen_patti' | 'drawing_guess' | 'seep';
 type InviteTarget = { gameType: GameType; roomCode: string; screen: 'play' | 'teen-patti' | 'drawing-guess' | 'seep' };
-type Profile = { display_name: string; picture: string | null; status?: string; username?: string | null; username_set?: boolean };
+type Profile = { display_name: string; picture: string | null; google_picture?: string | null; avatar_id?: AvatarId | null; status?: string; username?: string | null; username_set?: boolean };
 type EmoteName = 'laugh' | 'wow' | 'clap' | 'heart' | 'bluff' | 'cool' | 'fire' | 'crown' | 'eyes' | 'sweat' | 'shrug';
 type DialogueName =
   | 'arre_bhai'
@@ -254,6 +255,7 @@ function App() {
   const [profileData, setProfileData] = useState<any>(null);
   const [profileName, setProfileName] = useState('');
   const [profileStatus, setProfileStatus] = useState('');
+  const [profileAvatarId, setProfileAvatarId] = useState<AvatarId | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackStatus, setFeedbackStatus] = useState('');
@@ -550,6 +552,7 @@ function App() {
       setProfileData(profile);
       setProfileName(profile.display_name);
       setProfileStatus(profile.status || '');
+      setProfileAvatarId(profile.avatar_id || null);
       setAuth({ status: 'signed_in', profile: { display_name: profile.display_name, picture: profile.picture, status: profile.status, username: profile.username, username_set: true } });
       setName(profile.username);
     } catch (cause) {
@@ -568,12 +571,14 @@ function App() {
       setProfileData(profile);
       setProfileName(profile.display_name);
       setProfileStatus(profile.status || '');
+      setProfileAvatarId(profile.avatar_id || null);
     } catch (cause) {
       await handleRequestError(cause, async () => {
         const profile = await api.profile();
         setProfileData(profile);
         setProfileName(profile.display_name);
         setProfileStatus(profile.status || '');
+        setProfileAvatarId(profile.avatar_id || null);
       });
     }
   }
@@ -584,12 +589,21 @@ function App() {
     setProfileSaving(true);
     setError('');
     try {
-      const profile = await api.updateProfile(profileName, profileStatus);
+      const profile = await api.updateProfile(profileName, profileStatus, profileAvatarId);
       setProfileData(profile);
       setProfileName(profile.display_name);
       setProfileStatus(profile.status || '');
+      setProfileAvatarId(profile.avatar_id || null);
       if (auth.status === 'signed_in') {
-        setAuth({ ...auth, profile: { ...auth.profile, display_name: profile.display_name } });
+        setAuth({
+          ...auth,
+          profile: {
+            ...auth.profile,
+            display_name: profile.display_name,
+            picture: profile.picture,
+            avatar_id: profile.avatar_id,
+          },
+        });
       }
       setName(profile.display_name);
       localStorage.setItem('br_name', profile.display_name);
@@ -1515,6 +1529,37 @@ function App() {
                 {profileData.username_set
                   ? <label>USERNAME<input value={profileData.username || profileName} readOnly /><small>Permanent player identity.</small></label>
                   : <label>DISPLAY NAME<input value={profileName} maxLength={120} required onChange={(event) => setProfileName(event.target.value)} /></label>}
+                <fieldset className="profile-avatar-picker">
+                  <legend>AVATARS · ALL FREE</legend>
+                  <p>Choose any avatar. No Gems or purchases are needed.</p>
+                  <div role="radiogroup" aria-label="Choose a free player avatar">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={profileAvatarId === null}
+                      className={profileAvatarId === null ? 'selected' : ''}
+                      onClick={() => setProfileAvatarId(null)}
+                    >
+                      {profileData.google_picture
+                        ? <img src={profileData.google_picture} alt="" referrerPolicy="no-referrer" />
+                        : <span>{(profileName.trim()[0] || 'P').toUpperCase()}</span>}
+                      <small>Google photo</small>
+                    </button>
+                    {FREE_AVATARS.map((avatar) => (
+                      <button
+                        type="button"
+                        role="radio"
+                        key={avatar.id}
+                        aria-checked={profileAvatarId === avatar.id}
+                        className={profileAvatarId === avatar.id ? 'selected' : ''}
+                        onClick={() => setProfileAvatarId(avatar.id)}
+                      >
+                        <span style={{ backgroundColor: avatar.color }}>{avatar.emoji}</span>
+                        <small>{avatar.label}</small>
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
                 <label>STATUS<input value={profileStatus} maxLength={80} placeholder="A short line about you" onChange={(event) => setProfileStatus(event.target.value)} /></label>
                 <label>GOOGLE EMAIL<input value={profileData.email} readOnly aria-readonly="true" /><small>Verified by Google and read-only.</small></label>
                 <button className="gold" type="submit" disabled={profileSaving || !profileName.trim()}>{profileSaving ? 'SAVING…' : 'SAVE PROFILE'}</button>

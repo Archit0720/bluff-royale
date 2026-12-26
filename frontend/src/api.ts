@@ -49,10 +49,10 @@ export const api = {
   me: () => q('/auth/me'),
   setupUsername: (username: string) => post('/auth/me/username', { username }),
   profile: () => q('/auth/me/profile'),
-  updateProfile: (display_name: string, status: string) =>
+  updateProfile: (display_name: string, status: string, avatar_id: string | null) =>
     q('/auth/me/profile', {
       method: 'PATCH',
-      body: JSON.stringify({ display_name, status }),
+      body: JSON.stringify({ display_name, status, avatar_id }),
     }),
   logout: () => post('/auth/logout', {}),
   create: (player_name: string, deck_count = 1) =>

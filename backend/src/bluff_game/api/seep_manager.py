@@ -13,6 +13,13 @@ from ..matchmaking import (
     lobby_fields,
     open_search,
 )
+from .missed_turns import (
+    MISSED_TURN_LIMIT,
+    announce_auto_takeover,
+    hand_over_to_bot,
+    record_missed_turn,
+    reset_missed_turns,
+)
 from ..seep import SeepGame, SeepPlayer
 
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -36,6 +43,8 @@ class SeepRoom:
     matchmaking_deadline: float | None = None
     bot_players: set[str] = field(default_factory=set)
     bot_arrivals: list[float] = field(default_factory=list)
+    missed_turns: dict[str, int] = field(default_factory=dict)
+    auto_kicked_users: set[str] = field(default_factory=set)
 
     @property
     def status(self):
@@ -62,6 +71,10 @@ class SeepManager:
 
     @staticmethod
     def player_for_user(room, user_id):
+        if user_id in getattr(room, "auto_kicked_users", set()):
+            raise PermissionError(
+                "You were removed from this quick match after missing three turns."
+            )
         player_id = next(
             (pid for pid, owner_id in room.seat_users.items() if owner_id == user_id),
             None,
@@ -227,6 +240,23 @@ class SeepManager:
                     changed = self._bot_move(room, current, skill, rng)
                     if changed:
                         await self._bot_chatter(room, current, skill, rng)
+            elif room.matchmaking and game.turn_expired(now):
+                missed_turns = record_missed_turn(room, current.id)
+                if missed_turns >= MISSED_TURN_LIMIT:
+                    hand_over_to_bot(room, current.id)
+                    game._record(
+                        "missed_turn_takeover",
+                        player_id=current.id,
+                        missed_turns=missed_turns,
+                    )
+                    await announce_auto_takeover(
+                        self.store,
+                        self._key(room.id),
+                        current.id,
+                    )
+                    changed = True
+                else:
+                    changed = game.auto_play_if_expired(now)
             elif game.auto_play_if_expired():
                 changed = True
         elif (
@@ -367,6 +397,7 @@ class SeepManager:
             if room.game is None:
                 raise RuntimeError("The Seep match has not started.")
             room.game.bid(player.id, value)
+            reset_missed_turns(room, player.id)
             await self.save(room)
             return room
 
@@ -378,6 +409,7 @@ class SeepManager:
             if room.game is None:
                 raise RuntimeError("The Seep match has not started.")
             room.game.act(player.id, action, card, floor_ids, house_value)
+            reset_missed_turns(room, player.id)
             if room.game.status == "finished" and not room.history_saved:
                 self.history.save_seep_match(room)
                 room.history_saved = True

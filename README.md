@@ -311,7 +311,7 @@ The frontend includes:
 
 # 👤 Accounts, Profiles & Multiplayer Games
 
-The home-page **Play** button opens a game selector for Bluff Royale, Teen Patti, and Draw & Guess. Signed-in players can edit their display name and status on their profile page. The verified Google email is shown read-only. Profiles summarize games played, wins, and Teen Patti coin activity; the history page lists finished matches across all games.
+The home-page **Play** button opens a game selector for Bluff Royale, Teen Patti, and Draw & Guess. Signed-in players can edit their display name and status and choose from the free avatar collection on their profile page; the verified Google email is shown read-only. Profiles summarize games played, wins, and Teen Patti coin activity; the history page lists finished matches across all games.
 
 PlayAdda friend connections use a shareable friend code rather than exposing account email or importing phone contacts. Friend requests must be accepted before either player can send an in-app room invite. Room links include the game and room code, so guests can open the matching game screen and join or spectate after signing in.
 
@@ -330,7 +330,7 @@ Teen Patti coins have no cash value and cannot be purchased, withdrawn, or excha
 
 ## Draw & Guess
 
-Draw & Guess is a free, room-code party game with 2–8 players. Before each 60-second turn, the drawer privately chooses one of four real words or meaningful concepts from a locally curated bank of more than 1,600 prompts; if they do not choose within seven seconds, the server picks one of the four. The drawer alone sees the selected word. Guessers receive two progressively helpful, category-based hints at 20 and 40 seconds; correct guesses are scored and marked green in chat, while incorrect guesses appear red. The drawer gets a palette, three brush sizes, and a clear-canvas tool. Players rate the sketch during a seven-second window before the next turn begins automatically. The shared canvas uses native browser drawing APIs, and its vector strokes are bounded to keep room updates lightweight; no paid drawing SDK or external media assets are required. Completed scores and drawing ratings are saved to match history.
+Draw & Guess is a free, room-code party game with 2–8 players. Before each 60-second turn, the drawer privately chooses one of four real words or meaningful concepts from a locally curated bank of more than 1,600 prompts; if they do not choose within seven seconds, the server picks one of the four. The drawer alone sees the selected word. Guessers receive two progressively helpful, category-based hints at 20 and 40 seconds; correct guesses are scored and marked green in chat, while incorrect guesses appear red. The drawer gets a palette, three brush sizes, and a clear-canvas tool. Players rate the sketch during a seven-second window before the next turn begins automatically. In quick play, bot players also take drawing turns, and a player who times out without drawing in three turns is moved to automatic play. On phones, the board and collapsible chat share the screen. The shared canvas uses native browser drawing APIs, and its vector strokes are bounded to keep room updates lightweight; no paid drawing SDK or external media assets are required. Completed scores and drawing ratings are saved to match history.
 
 ---
 

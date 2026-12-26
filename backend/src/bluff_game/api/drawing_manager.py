@@ -2,6 +2,7 @@ import random
 import secrets
 import time
 from dataclasses import dataclass, field
+from math import cos, pi, sin
 
 from ..bot_identities import bot_identity
 from ..config import ROOM_TTL_SECONDS
@@ -13,6 +14,13 @@ from ..matchmaking import (
     open_search,
     search_plan,
 )
+from .missed_turns import (
+    MISSED_TURN_LIMIT,
+    announce_auto_takeover,
+    hand_over_to_bot,
+    record_missed_turn,
+    reset_missed_turns,
+)
 
 MAX_PLAYERS = 8
 TURN_SECONDS = 60
@@ -22,6 +30,88 @@ HINT_INTERVAL_SECONDS = 20
 MAX_STROKES = 120
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 MIN_QUICK_ROUNDS = 3
+BOT_INK = "#17212b"
+
+
+def _bot_stroke(points):
+    return {
+        "points": [{"x": x, "y": y} for x, y in points],
+        "color": BOT_INK,
+        "width": 6,
+    }
+
+
+def _ellipse(cx, cy, rx, ry, count=18):
+    return [
+        (
+            cx + cos(2 * pi * index / count) * rx,
+            cy + sin(2 * pi * index / count) * ry,
+        )
+        for index in range(count + 1)
+    ]
+
+
+def _bot_sketch(word):
+    word = word.casefold()
+    if any(item in word for item in ("house", "home", "hut", "cabin", "castle", "building")):
+        paths = [
+            [(0.18, 0.48), (0.5, 0.2), (0.82, 0.48), (0.76, 0.48), (0.76, 0.82), (0.24, 0.82), (0.24, 0.48), (0.18, 0.48)],
+            [(0.42, 0.82), (0.42, 0.62), (0.58, 0.62), (0.58, 0.82)],
+            [(0.31, 0.53), (0.4, 0.53), (0.4, 0.61), (0.31, 0.61), (0.31, 0.53)],
+            [(0.6, 0.53), (0.69, 0.53), (0.69, 0.61), (0.6, 0.61), (0.6, 0.53)],
+        ]
+    elif any(item in word for item in ("car", "bus", "truck", "train", "bicycle", "bike")):
+        paths = [
+            [(0.16, 0.62), (0.25, 0.43), (0.65, 0.43), (0.81, 0.62), (0.84, 0.72), (0.16, 0.72), (0.16, 0.62)],
+            [(0.34, 0.45), (0.39, 0.32), (0.59, 0.32), (0.68, 0.45)],
+            _ellipse(0.31, 0.73, 0.08, 0.08),
+            _ellipse(0.69, 0.73, 0.08, 0.08),
+        ]
+    elif any(item in word for item in ("fish", "whale", "shark", "dolphin")):
+        paths = [
+            _ellipse(0.48, 0.5, 0.28, 0.18),
+            [(0.73, 0.5), (0.88, 0.36), (0.87, 0.64), (0.73, 0.5)],
+            _ellipse(0.34, 0.46, 0.018, 0.018, 10),
+            [(0.35, 0.56), (0.47, 0.62), (0.57, 0.56)],
+        ]
+    elif any(item in word for item in ("flower", "rose", "plant", "tree")):
+        paths = [
+            [(0.5, 0.47), (0.5, 0.83)],
+            [(0.5, 0.66), (0.37, 0.58), (0.3, 0.63), (0.43, 0.7), (0.5, 0.66)],
+            [(0.5, 0.73), (0.64, 0.63), (0.71, 0.68), (0.57, 0.77), (0.5, 0.73)],
+            *[
+                _ellipse(
+                    0.5 + cos(2 * pi * index / 6) * 0.1,
+                    0.37 + sin(2 * pi * index / 6) * 0.1,
+                    0.075,
+                    0.075,
+                    12,
+                )
+                for index in range(6)
+            ],
+            _ellipse(0.5, 0.37, 0.07, 0.07),
+        ]
+    elif any(item in word for item in ("cat", "dog", "tiger", "lion", "bear", "fox", "wolf")):
+        paths = [
+            _ellipse(0.5, 0.52, 0.28, 0.25),
+            [(0.3, 0.37), (0.27, 0.2), (0.43, 0.31), (0.3, 0.37)],
+            [(0.57, 0.31), (0.73, 0.2), (0.7, 0.37), (0.57, 0.31)],
+            _ellipse(0.41, 0.48, 0.025, 0.035, 10),
+            _ellipse(0.59, 0.48, 0.025, 0.035, 10),
+            [(0.47, 0.59), (0.5, 0.56), (0.53, 0.59), (0.5, 0.62), (0.47, 0.59)],
+            [(0.5, 0.62), (0.47, 0.68), (0.42, 0.67)],
+            [(0.5, 0.62), (0.53, 0.68), (0.58, 0.67)],
+        ]
+    else:
+        paths = [
+            _ellipse(0.5, 0.47, 0.24, 0.24),
+            [(0.38, 0.42), (0.4, 0.42)],
+            [(0.58, 0.42), (0.6, 0.42)],
+            [(0.4, 0.58), (0.45, 0.64), (0.55, 0.64), (0.6, 0.58)],
+            [(0.5, 0.71), (0.5, 0.86), (0.36, 0.91)],
+            [(0.5, 0.86), (0.64, 0.91)],
+        ]
+    return [_bot_stroke(path) for path in paths]
 
 BOT_GUESS_CHATTER = ("lol", "hmm", "ooh", "so close", "wait what", "😂", "nice one", "getting there")
 BOT_GUESS_CLOSE = (
@@ -69,6 +159,8 @@ class DrawingRoom:
     matchmaking_deadline: float | None = None
     bot_arrivals: list[float] = field(default_factory=list)
     bot_plan: list[dict] = field(default_factory=list)
+    missed_turns: dict[str, int] = field(default_factory=dict)
+    auto_kicked_users: set[str] = field(default_factory=set)
 
 
 _ROOM_DEFAULTS = {
@@ -76,6 +168,8 @@ _ROOM_DEFAULTS = {
     "bot_players": set,
     "bot_arrivals": list,
     "bot_plan": list,
+    "missed_turns": dict,
+    "auto_kicked_users": set,
     "matchmaking": lambda: False,
     "matchmaking_started_at": lambda: None,
     "matchmaking_deadline": lambda: None,
@@ -107,6 +201,10 @@ class DrawingManager:
 
     @staticmethod
     def player_for_user(room, user_id):
+        if user_id in getattr(room, "auto_kicked_users", set()):
+            raise PermissionError(
+                "You were removed from this quick match after missing three turns."
+            )
         player_id = next(
             (pid for pid, uid in room.seat_users.items() if uid == user_id),
             None,
@@ -116,22 +214,30 @@ class DrawingManager:
             raise PermissionError("You are not a player in this Drawing & Guess room.")
         return player
 
-    def _tick(self, room):
+    async def _tick(self, room):
         now = time.time()
         changed = False
         if room.status == "waiting" and room.matchmaking:
             return self._sync_search(room)
-        if (
-            room.status == "choosing"
-            and room.selection_started_at is not None
-            and now - room.selection_started_at >= WORD_SELECTION_SECONDS
-        ):
-            self._choose_word(
-                room,
-                random.choice(room.word_choices)["word"],
-                started_at=now,
-            )
-            changed = True
+        if room.status == "choosing":
+            drawer_id = room.drawer_order[room.drawer_index]
+            if drawer_id in room.bot_players:
+                self._choose_word(
+                    room,
+                    random.choice(room.word_choices)["word"],
+                    started_at=now,
+                )
+                changed = True
+            elif (
+                room.selection_started_at is not None
+                and now - room.selection_started_at >= WORD_SELECTION_SECONDS
+            ):
+                self._choose_word(
+                    room,
+                    random.choice(room.word_choices)["word"],
+                    started_at=now,
+                )
+                changed = True
         if room.bot_players and room.status == "playing":
             changed = self._run_bot_guessers(room, now) or changed
         if (
@@ -139,7 +245,13 @@ class DrawingManager:
             and room.turn_started_at is not None
             and now - room.turn_started_at >= TURN_SECONDS
         ):
-            self._start_rating(room, timed_out=True)
+            kicked_player_id = self._start_rating(room, timed_out=True)
+            if kicked_player_id:
+                await announce_auto_takeover(
+                    self.store,
+                    self._key(room.id),
+                    kicked_player_id,
+                )
             changed = True
         if room.bot_players and room.status == "rating":
             changed = self._run_bot_raters(room, now) or changed
@@ -182,10 +294,12 @@ class DrawingManager:
             changed = True
         if closed and len(room.players) >= 2:
             humans = [item.id for item in room.players if item.id not in room.bot_players]
+            bot_ids = [item.id for item in room.players if item.id in room.bot_players]
             random.shuffle(humans)
-            order = list(humans)
+            random.shuffle(bot_ids)
+            order = humans + bot_ids
             while len(order) < MIN_QUICK_ROUNDS:
-                order.extend(humans)
+                order.extend(order[:MIN_QUICK_ROUNDS - len(order)])
             room.drawer_order = order
             room.drawer_index = 0
             room.started_at = time.time()
@@ -347,7 +461,7 @@ class DrawingManager:
         async with self.store.room_lock(key):
             room = await self.get(room_id)
             before = (room.status, room.drawer_index)
-            changed = self._tick(room)
+            changed = await self._tick(room)
             if changed or before != (room.status, room.drawer_index):
                 await self.save(room)
         if user_id in room.spectators:
@@ -482,10 +596,29 @@ class DrawingManager:
             "text": f"{drawer.name} is drawing. Guess the word!",
             "created_at": time.time(),
         }]
+        if drawer_id in room.bot_players:
+            room.strokes = _bot_sketch(room.word)
 
     def _start_rating(self, room, timed_out=False):
         drawer_id = room.drawer_order[room.drawer_index]
         drawer = next(player for player in room.players if player.id == drawer_id)
+        kicked_player_id = None
+        if (
+            timed_out
+            and room.matchmaking
+            and not room.strokes
+            and drawer.id not in room.bot_players
+        ):
+            missed_turns = record_missed_turn(room, drawer.id)
+            if missed_turns >= MISSED_TURN_LIMIT:
+                hand_over_to_bot(room, drawer.id)
+                kicked_player_id = drawer.id
+                room.messages.append({
+                    "id": secrets.token_urlsafe(8),
+                    "type": "system",
+                    "text": f"{drawer.name} was moved to automatic play after missing three drawing turns.",
+                    "created_at": time.time(),
+                })
         room.status = "rating"
         room.rating_started_at = time.time()
         room.turn_started_at = None
@@ -502,6 +635,7 @@ class DrawingManager:
         room.bot_plan = []
         if room.bot_players:
             DrawingManager._plan_bot_ratings(room)
+        return kicked_player_id
 
     def _advance(self, room):
         if room.status != "rating":
@@ -612,7 +746,7 @@ class DrawingManager:
         key = self._key(room_id)
         async with self.store.room_lock(key):
             room = await self.get(room_id)
-            self._tick(room)
+            await self._tick(room)
             player = self.player_for_user(room, user_id)
             if room.status != "choosing":
                 raise RuntimeError("Word selection is not open.")
@@ -625,11 +759,12 @@ class DrawingManager:
         key = self._key(room_id)
         async with self.store.room_lock(key):
             room = await self.get(room_id)
-            self._tick(room)
+            await self._tick(room)
             player = self.player_for_user(room, user_id)
             self._require_drawer(room, player)
             if len(room.strokes) >= MAX_STROKES:
                 raise ValueError("This round has reached its drawing stroke limit.")
+            reset_missed_turns(room, player.id)
             room.strokes.append(stroke)
             await self.save(room)
 
@@ -637,7 +772,7 @@ class DrawingManager:
         key = self._key(room_id)
         async with self.store.room_lock(key):
             room = await self.get(room_id)
-            self._tick(room)
+            await self._tick(room)
             player = self.player_for_user(room, user_id)
             self._require_drawer(room, player)
             room.strokes.clear()
@@ -706,7 +841,7 @@ class DrawingManager:
         key = self._key(room_id)
         async with self.store.room_lock(key):
             room = await self.get(room_id)
-            self._tick(room)
+            await self._tick(room)
             player = self.player_for_user(room, user_id)
             if room.status != "playing":
                 raise RuntimeError("Guesses are only accepted during a drawing turn.")
@@ -721,7 +856,7 @@ class DrawingManager:
         key = self._key(room_id)
         async with self.store.room_lock(key):
             room = await self.get(room_id)
-            self._tick(room)
+            await self._tick(room)
             if room.status not in ("choosing", "playing", "rating"):
                 raise RuntimeError("Chat is available while a game is in progress.")
             player_id = next(
@@ -775,7 +910,7 @@ class DrawingManager:
         key = self._key(room_id)
         async with self.store.room_lock(key):
             room = await self.get(room_id)
-            self._tick(room)
+            await self._tick(room)
             player = self.player_for_user(room, user_id)
             if room.status != "rating":
                 raise RuntimeError("Drawing ratings are only open after a turn.")

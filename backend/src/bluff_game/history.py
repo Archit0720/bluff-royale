@@ -95,6 +95,12 @@ class History:
                 )
                 connection.execute(
                     text(
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                        "avatar_id VARCHAR(32)"
+                    )
+                )
+                connection.execute(
+                    text(
                         "ALTER TABLE users ADD COLUMN IF NOT EXISTS status "
                         "VARCHAR(80) NOT NULL DEFAULT ''"
                     )
@@ -162,6 +168,10 @@ class History:
                 if "picture" not in columns:
                     connection.execute(
                         text("ALTER TABLE users ADD COLUMN picture VARCHAR(2048)")
+                    )
+                if "avatar_id" not in columns:
+                    connection.execute(
+                        text("ALTER TABLE users ADD COLUMN avatar_id VARCHAR(32)")
                     )
                 if "status" not in columns:
                     connection.execute(

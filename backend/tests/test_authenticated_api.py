@@ -99,6 +99,36 @@ def test_google_nonce_is_single_use(monkeypatch, tmp_path):
     assert "google_sub" not in profile.json()
 
 
+def test_free_avatar_selection_and_google_photo_fallback(monkeypatch, tmp_path):
+    client, _ = build_client(tmp_path / "avatar.sqlite", monkeypatch)
+    sign_in(client, "avatar-player", "avatar@example.test")
+
+    selected = client.patch(
+        "/auth/me/profile",
+        json={"display_name": "Avatar Player", "avatar_id": "fox"},
+        headers={"Origin": ORIGIN},
+    )
+    assert selected.status_code == 200
+    assert selected.json()["avatar_id"] == "fox"
+    assert selected.json()["picture"].startswith("data:image/svg+xml;base64,")
+
+    invalid = client.patch(
+        "/auth/me/profile",
+        json={"display_name": "Avatar Player", "avatar_id": "paid-gem"},
+        headers={"Origin": ORIGIN},
+    )
+    assert invalid.status_code == 422
+
+    cleared = client.patch(
+        "/auth/me/profile",
+        json={"display_name": "Avatar Player", "avatar_id": None},
+        headers={"Origin": ORIGIN},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["avatar_id"] is None
+    assert cleared.json()["picture"] == cleared.json()["google_picture"]
+
+
 def test_capacitor_origin_can_sign_in(monkeypatch, tmp_path):
     client, _ = build_client(tmp_path / "capacitor-auth.sqlite", monkeypatch)
     nonce = client.get("/auth/nonce").json()["nonce"]

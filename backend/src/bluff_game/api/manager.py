@@ -16,6 +16,13 @@ from ..matchmaking import (
     open_search,
     search_plan,
 )
+from .missed_turns import (
+    MISSED_TURN_LIMIT,
+    announce_auto_takeover,
+    hand_over_to_bot,
+    record_missed_turn,
+    reset_missed_turns,
+)
 
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -42,6 +49,8 @@ class Room:
     matchmaking_started_at: float | None = None
     bot_arrivals: list[float] = field(default_factory=list)
     bot_act_at: float | None = None
+    missed_turns: dict[str, int] = field(default_factory=dict)
+    auto_kicked_users: set[str] = field(default_factory=set)
 
     @property
     def status(self):
@@ -66,6 +75,7 @@ class Manager:
         room = await self.get(gid)
         player = self.player_for_user(room, user_id)
         await self.apply_timeout(room)
+        player = self.player_for_user(room, user_id)
         await self.store.touch_presence(room.id, player.id)
         return room
 
@@ -77,10 +87,15 @@ class Manager:
             return room, None
         player = self.player_for_user(room, user_id)
         await self.apply_timeout(room)
+        player = self.player_for_user(room, user_id)
         await self.store.touch_presence(room.id, player.id)
         return room, player
 
     def player_for_user(self, room, user_id):
+        if user_id in getattr(room, "auto_kicked_users", set()):
+            raise PermissionError(
+                "You were removed from this quick match after missing three turns."
+            )
         seat_users = getattr(room, "seat_users", {})
         player_id = next(
             (pid for pid, uid in seat_users.items() if uid == user_id),
@@ -388,7 +403,9 @@ class Manager:
         room.turn_deadline = time.time() + TURN_SECONDS
         room.bot_act_at = None
 
-    async def action_done(self, room, result=None):
+    async def action_done(self, room, result=None, player_id=None):
+        if player_id is not None:
+            reset_missed_turns(room, player_id)
         if room.game.status == GameStatus.FINISHED:
             self.history.save(room)
         else:
@@ -430,11 +447,36 @@ class Manager:
         if now < room.turn_deadline:
             return
         player_id = player.id
+        if getattr(room, "matchmaking", False):
+            missed_turns = record_missed_turn(room, player_id)
+            if missed_turns >= MISSED_TURN_LIMIT:
+                hand_over_to_bot(room, player_id)
+                room.game._record(
+                    {
+                        "type": "missed_turn_takeover",
+                        "player_id": player_id,
+                        "missed_turns": missed_turns,
+                    }
+                )
+                await announce_auto_takeover(self.store, room.id, player_id)
+                self.reset_timer(room)
+                await self.save(room)
+                return
+
         if "close_round" in room.game.available_actions(player_id):
-            self._pause_after_timeout(room, player_id)
+            if getattr(room, "matchmaking", False):
+                room.game.close_round(player_id)
+                room.game._record({"type": "timeout_close_round", "player_id": player_id})
+                self.reset_timer(room)
+            else:
+                self._pause_after_timeout(room, player_id)
         elif room.game.last_play is not None:
             room.game.skip(player_id)
             room.game._record({"type": "timeout_skip", "player_id": player_id})
+            self.reset_timer(room)
+        elif getattr(room, "matchmaking", False):
+            room.game._advance()
+            room.game._record({"type": "timeout_pass", "player_id": player_id})
             self.reset_timer(room)
         else:
             self._pause_after_timeout(room, player_id)

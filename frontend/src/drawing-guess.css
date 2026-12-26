@@ -1638,7 +1638,7 @@
   }
 
   .dg-stage {
-    width: min(100%, calc((42dvh - 125px) * 1.3334));
+    width: min(100%, calc((100dvh - 240px) * 1.3334));
   }
 
   .dg-chat-panel {
@@ -1650,6 +1650,22 @@
     border-width: 1px 0 0;
     border-radius: 14px 14px 0 0;
     box-shadow: 0 -8px 24px #06111a99;
+  }
+
+  .dg-chat-panel.dg-chat-closed {
+    flex: 0 0 auto;
+    min-height: 0;
+  }
+
+  .dg-chat-panel.dg-chat-closed .dg-chat-body,
+  .dg-chat-panel.dg-chat-closed .dg-chat-note,
+  .dg-chat-panel.dg-chat-closed .dg-chat-form {
+    display: none;
+  }
+
+  .dg-chat-panel.dg-chat-open {
+    flex-basis: 34dvh;
+    min-height: 170px;
   }
 
   .dg-chat-header {

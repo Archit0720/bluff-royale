@@ -364,7 +364,7 @@ async def play(
             body.card_indices,
             body.claimed_rank,
         )
-        await service.action_done(game_room)
+        await service.action_done(game_room, player_id=player.id)
         return {
             "card_count": len(result.cards),
             "claimed_rank": result.claimed_rank.value,
@@ -387,7 +387,7 @@ async def skip(
         if game_room.paused:
             raise RuntimeError("Game is paused.")
         result = active_game(game_room).skip(player.id)
-        await service.action_done(game_room)
+        await service.action_done(game_room, player_id=player.id)
         return asdict(result)
     except (KeyError, PermissionError, ValueError, RuntimeError) as error:
         raise fail(error) from error
@@ -407,7 +407,7 @@ async def close_round(
         if game_room.paused:
             raise RuntimeError("Game is paused.")
         result = active_game(game_room).close_round(player.id)
-        await service.action_done(game_room)
+        await service.action_done(game_room, player_id=player.id)
         return asdict(result)
     except (KeyError, PermissionError, ValueError, RuntimeError) as error:
         raise fail(error) from error
@@ -427,7 +427,7 @@ async def challenge(
         if game_room.paused:
             raise RuntimeError("Game is paused.")
         result = active_game(game_room).challenge(player.id)
-        await service.action_done(game_room, result)
+        await service.action_done(game_room, result=result, player_id=player.id)
         data = asdict(result)
         data["revealed_cards"] = [str(card) for card in result.revealed_cards]
         return data

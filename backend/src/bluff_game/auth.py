@@ -25,11 +25,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column, sessionmaker
 
 from .bot_identities import level_for_games, title_for_level
+from .avatars import FREE_AVATARS, avatar_picture
 from .history import Base, DailyMetric, record_metric_with_session
 
 NONCE_TTL_SECONDS = 5 * 60
 SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
 FRIEND_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _profile_picture(user):
+    return avatar_picture(user.avatar_id) or user.picture
 
 
 def period_days(period: str):
@@ -52,6 +57,7 @@ class User(Base):
     username_set: Mapped[bool] = mapped_column(default=False, server_default="0")
     display_name: Mapped[str] = mapped_column(String(120), default="Player")
     picture: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    avatar_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(80), default="", server_default="")
     friend_code: Mapped[str | None] = mapped_column(
         String(12),
@@ -293,7 +299,9 @@ class AuthService:
                 "username": user.username,
                 "username_set": user.username_set,
                 "display_name": user.display_name,
-                "picture": user.picture,
+                "picture": _profile_picture(user),
+                "google_picture": user.picture,
+                "avatar_id": user.avatar_id,
                 "status": user.status,
             }
 
@@ -385,7 +393,9 @@ class AuthService:
                 "username": user.username,
                 "username_set": user.username_set,
                 "display_name": user.display_name,
-                "picture": user.picture,
+                "picture": _profile_picture(user),
+                "google_picture": user.picture,
+                "avatar_id": user.avatar_id,
                 "status": user.status,
                 "email": user.email,
                 "verified_email": True,
@@ -432,13 +442,24 @@ class AuthService:
             user.display_name = normalized
         return self.account_profile(user_id)
 
-    def update_profile(self, user_id: str, display_name: str, status: str):
+    def update_profile(
+        self,
+        user_id: str,
+        display_name: str,
+        status: str,
+        avatar_id: str | None = None,
+        update_avatar: bool = False,
+    ):
         with self.sessions.begin() as session:
             user = session.get(User, user_id)
             if user is None:
                 return None
             user.display_name = display_name.strip()
             user.status = status.strip()
+            if update_avatar:
+                if avatar_id is not None and avatar_id not in FREE_AVATARS:
+                    raise ValueError("Unknown avatar.")
+                user.avatar_id = avatar_id
         return self.account_profile(user_id)
 
     @staticmethod
@@ -651,7 +672,8 @@ class AuthService:
                 "id": user.id,
                 "username": user.username,
                 "display_name": user.display_name,
-                "picture": user.picture,
+                "picture": _profile_picture(user),
+                "avatar_id": user.avatar_id,
                 "status": user.status,
             }
             created_at = user.created_at
