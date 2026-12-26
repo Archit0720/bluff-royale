@@ -132,7 +132,8 @@ class GuestSession(Base):
     __tablename__ = "guest_sessions"
 
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
-    guest_id: Mapped[str] = mapped_column(String(36), index=True)
+    # Guest IDs are prefixed UUIDs ("guest_" + 32 hex characters).
+    guest_id: Mapped[str] = mapped_column(String(38), index=True)
     display_name: Mapped[str] = mapped_column(String(32))
     expires_at: Mapped[float] = mapped_column(Float, index=True)
 

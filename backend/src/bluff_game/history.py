@@ -94,6 +94,14 @@ class History:
         auth.Base.metadata.create_all(self.engine)
         with self.engine.begin() as connection:
             if connection.dialect.name == "postgresql":
+                # Existing deployments may have created guest_sessions with the
+                # old 36-character limit. Guest IDs are 38 characters long.
+                connection.execute(
+                    text(
+                        "ALTER TABLE guest_sessions ALTER COLUMN guest_id "
+                        "TYPE VARCHAR(38)"
+                    )
+                )
                 connection.execute(
                     text(
                         "ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name "
