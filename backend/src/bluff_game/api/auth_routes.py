@@ -37,6 +37,7 @@ class ProfileUpdate(BaseModel):
 
     display_name: str = Field(min_length=1, max_length=120)
     status: str = Field(default="", max_length=80)
+    city: str = Field(default="", max_length=80)
     avatar_id: str | None = None
 
     @field_validator("display_name")
@@ -50,6 +51,11 @@ class ProfileUpdate(BaseModel):
     @field_validator("status")
     @classmethod
     def normalize_status(cls, value):
+        return value.strip()
+
+    @field_validator("city")
+    @classmethod
+    def normalize_city(cls, value):
         return value.strip()
 
     @field_validator("avatar_id")
@@ -146,6 +152,7 @@ def update_my_profile(
         identity.user_id,
         body.display_name,
         body.status,
+        body.city,
         body.avatar_id,
         update_avatar="avatar_id" in body.model_fields_set,
     )

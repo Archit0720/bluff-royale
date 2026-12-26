@@ -426,10 +426,14 @@ class SeepGame:
         self.last_capturing_team = team
         if not self.floor and not self.houses:
             is_last_play = not any(item.cards for item in self.players)
-            bonus = 0 if is_last_play else 25 if self.plays_this_deal == 0 else 50
-            if bonus:
-                self.sweeps.append({"team": team, "player_id": player.id, "bonus": bonus})
-            self._record("seep", player_id=player.id, bonus=bonus)
+            prior_seeps = sum(1 for sweep in self.sweeps if sweep["team"] == team)
+            penalty = 100 if prior_seeps >= 2 else 0
+            bonus = 0 if is_last_play or penalty else 25 if self.plays_this_deal == 0 else 50
+            seep = {"team": team, "player_id": player.id, "bonus": bonus}
+            if penalty:
+                seep["penalty"] = penalty
+            self.sweeps.append(seep)
+            self._record("seep", player_id=player.id, bonus=bonus, penalty=penalty)
 
     def _build(self, player, card, floor_ids, house_value):
         if house_value is None or type(house_value) is not int or not 9 <= house_value <= 13:
@@ -668,7 +672,7 @@ class SeepGame:
             self.houses.clear()
         for team in (0, 1):
             points = sum(card_points(card) for card in self.team_captures[team])
-            points += sum(sweep["bonus"] for sweep in self.sweeps if sweep["team"] == team)
+            points += self._seep_points(team)
             self.hand_scores[team] = points
             self.team_scores[team] += points
         difference = self.team_scores[0] - self.team_scores[1]
@@ -783,16 +787,23 @@ class SeepGame:
         return {
             team: self.team_scores[team]
             + sum(card_points(card) for card in self.team_captures[team])
-            + sum(sweep["bonus"] for sweep in self.sweeps if sweep["team"] == team)
+            + self._seep_points(team)
             for team in (0, 1)
         }
+
+    def _seep_points(self, team):
+        return sum(
+            sweep.get("bonus", 0) - sweep.get("penalty", 0)
+            for sweep in self.sweeps
+            if sweep["team"] == team
+        )
 
     def _live_hand_scores(self):
         if self.status in ("hand_complete", "baazi_complete", "finished"):
             return dict(self.hand_scores)
         return {
             team: sum(card_points(card) for card in self.team_captures[team])
-            + sum(sweep["bonus"] for sweep in self.sweeps if sweep["team"] == team)
+            + self._seep_points(team)
             for team in (0, 1)
         }
 

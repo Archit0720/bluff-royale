@@ -12,6 +12,7 @@ from .schemas import (
     SeepBidRequest,
     SeepChatRequest,
     SeepNextDealRequest,
+    SeepQuickMatchRequest,
     SeepStartRequest,
 )
 
@@ -23,19 +24,25 @@ def manager(request):
 
 
 @router.post("/matchmaking/quick")
-async def quick_match(request: Request, identity=Depends(current_identity)):
+async def quick_match(
+    request: Request,
+    body: SeepQuickMatchRequest = Body(default=SeepQuickMatchRequest()),
+    identity=Depends(current_identity),
+):
     try:
         profile = request.app.state.auth.profile(identity.user_id) or {}
         room, player = await manager(request).quick_match(
             identity.user_id,
             profile.get("display_name", "Player"),
             profile,
+            body.mode,
         )
         return {
             "game_id": room.id,
             "player_id": player.id,
             "player_name": player.name,
             "matchmaking": True,
+            "mode": room.matchmaking_mode,
         }
     except (KeyError, PermissionError, ValueError, RuntimeError) as error:
         raise fail(error) from error

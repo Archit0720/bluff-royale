@@ -432,7 +432,7 @@ class Manager:
         player = room.game.current_player
         if player.id in getattr(room, "bot_players", set()):
             if getattr(room, "bot_act_at", None) is None:
-                room.bot_act_at = now + think_seconds(random, self._bot_skill(room, player))
+                room.bot_act_at = now + think_seconds(random)
             if now < room.bot_act_at:
                 return
             result = self._run_bot_turn(room)

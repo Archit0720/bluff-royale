@@ -74,8 +74,9 @@ function drawStroke(
   height: number,
   limit = stroke.points.length,
 ) {
-  const points = stroke.points.slice(0, limit);
-  if (!points.length) return;
+  const points = stroke.points;
+  const pointCount = Math.min(points.length, limit);
+  if (!pointCount) return;
   const scale = Math.max(.55, width / 600);
   context.beginPath();
   context.lineCap = 'round';
@@ -85,18 +86,18 @@ function drawStroke(
   const px = (point: Point) => [point.x * width, point.y * height] as const;
   const [x0, y0] = px(points[0]);
   context.moveTo(x0, y0);
-  if (points.length === 1) {
+  if (pointCount === 1) {
     context.lineTo(x0 + .1, y0 + .1);
-  } else if (points.length === 2) {
+  } else if (pointCount === 2) {
     const [x1, y1] = px(points[1]);
     context.lineTo(x1 + (x1 === x0 && y1 === y0 ? .1 : 0), y1);
   } else {
-    for (let index = 1; index < points.length - 1; index += 1) {
+    for (let index = 1; index < pointCount - 1; index += 1) {
       const [cx, cy] = px(points[index]);
       const [nx, ny] = px(points[index + 1]);
       context.quadraticCurveTo(cx, cy, (cx + nx) / 2, (cy + ny) / 2);
     }
-    const [lx, ly] = px(points[points.length - 1]);
+    const [lx, ly] = px(points[pointCount - 1]);
     context.lineTo(lx, ly);
   }
   context.stroke();
@@ -124,12 +125,15 @@ function DrawingCanvas({
   onStroke: (stroke: Stroke) => Promise<boolean>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const size = useRef({ w: 0, h: 0 });
   const live = useRef<Point[]>([]);
   const drawing = useRef<number | null>(null);
   const pending = useRef<Pending[]>([]);
   const anim = useRef<{ from: number; t0: number } | null>(null);
   const seen = useRef(strokes.length);
+  const baseCount = useRef(0);
+  const baseDirty = useRef(true);
   const frame = useRef(0);
   const latest = useRef({ strokes, color, width, enabled });
   latest.current = { strokes, color, width, enabled };
@@ -142,28 +146,68 @@ function DrawingCanvas({
     const { w, h } = size.current;
     if (!w || !h) return;
     const ratio = window.devicePixelRatio || 1;
+    const { strokes: all } = latest.current;
+    let base = baseCanvasRef.current;
+    if (!base) {
+      base = document.createElement('canvas');
+      baseCanvasRef.current = base;
+      baseDirty.current = true;
+    }
+    const pixelWidth = Math.round(w * ratio);
+    const pixelHeight = Math.round(h * ratio);
+    if (base.width !== pixelWidth || base.height !== pixelHeight) {
+      base.width = pixelWidth;
+      base.height = pixelHeight;
+      baseDirty.current = true;
+    }
+    const baseContext = base.getContext('2d');
+    if (!baseContext) return;
+    if (baseDirty.current) {
+      baseContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+      baseContext.clearRect(0, 0, w, h);
+      all.forEach((stroke) => drawStroke(baseContext, stroke, w, h));
+      baseCount.current = all.length;
+      baseDirty.current = false;
+      anim.current = null;
+    }
+    const running = anim.current;
+    if (!running && baseCount.current < all.length) {
+      baseContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+      for (let index = baseCount.current; index < all.length; index += 1) {
+        drawStroke(baseContext, all[index], w, h);
+      }
+      baseCount.current = all.length;
+    }
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, w, h);
-    const { strokes: all } = latest.current;
-    const running = anim.current;
+    context.drawImage(base, 0, 0, base.width, base.height, 0, 0, w, h);
     const now = performance.now();
     let more = false;
     let offset = 0;
-    all.forEach((stroke, index) => {
-      if (!running || index < running.from) {
-        drawStroke(context, stroke, w, h);
-        return;
+    if (running) {
+      for (let index = running.from; index < all.length; index += 1) {
+        const stroke = all[index];
+        const duration = Math.min(420, 70 + stroke.points.length * 7);
+        const progress = (now - running.t0 - offset) / duration;
+        offset += duration;
+        if (progress >= 1) {
+          drawStroke(context, stroke, w, h);
+        } else {
+          more = true;
+          if (progress > 0) {
+            drawStroke(context, stroke, w, h, Math.max(2, Math.ceil(progress * stroke.points.length)));
+          }
+        }
       }
-      const duration = Math.min(420, 70 + stroke.points.length * 7);
-      const progress = (now - running.t0 - offset) / duration;
-      offset += duration;
-      if (progress >= 1) drawStroke(context, stroke, w, h);
-      else {
-        more = true;
-        if (progress > 0) drawStroke(context, stroke, w, h, Math.max(2, Math.ceil(progress * stroke.points.length)));
+      if (!more) {
+        baseContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+        for (let index = running.from; index < all.length; index += 1) {
+          drawStroke(baseContext, all[index], w, h);
+        }
+        baseCount.current = all.length;
+        anim.current = null;
       }
-    });
-    if (running && !more) anim.current = null;
+    }
     pending.current.forEach((item) => {
       if (!item.failed) drawStroke(context, item.stroke, w, h);
     });
@@ -191,6 +235,7 @@ function DrawingCanvas({
       if (canvas.width !== pw || canvas.height !== ph) {
         canvas.width = pw;
         canvas.height = ph;
+        baseDirty.current = true;
       }
       schedule();
     };
@@ -208,12 +253,18 @@ function DrawingCanvas({
 
   useEffect(() => {
     const count = strokes.length;
-    if (count < seen.current) {
+    if (count < baseCount.current) {
+      baseDirty.current = true;
+      baseCount.current = 0;
+      seen.current = count;
+      anim.current = null;
+      pending.current = [];
+    } else if (count < seen.current) {
       seen.current = count;
       anim.current = null;
       pending.current = [];
     } else if (count > seen.current) {
-      if (animate && motionOn() && !anim.current) anim.current = { from: seen.current, t0: performance.now() };
+      if (animate && motionOn() && !anim.current) anim.current = { from: baseCount.current, t0: performance.now() };
       seen.current = count;
     }
     const now = performance.now();
@@ -225,6 +276,9 @@ function DrawingCanvas({
   useEffect(() => {
     pending.current = [];
     live.current = [];
+    baseCount.current = 0;
+    baseDirty.current = true;
+    anim.current = null;
     schedule();
   }, [clearTick, schedule]);
 

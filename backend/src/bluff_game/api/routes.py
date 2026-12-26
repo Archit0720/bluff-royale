@@ -68,6 +68,7 @@ def state(room, player_id, presence):
         {
             **item,
             "picture": getattr(room, "seat_profiles", {}).get(item["id"], {}).get("picture"),
+            "city": getattr(room, "seat_profiles", {}).get(item["id"], {}).get("city"),
             "is_bot": item["id"] in getattr(room, "bot_players", set()),
             "presence": presence.get(item["id"], "online"),
             "on_hold": room.paused_by == item["id"],
@@ -153,6 +154,7 @@ async def room(
                     "name": item.name,
                     "card_count": item.card_count,
                     "picture": getattr(game_room, "seat_profiles", {}).get(item.id, {}).get("picture"),
+                    "city": getattr(game_room, "seat_profiles", {}).get(item.id, {}).get("city"),
                     "is_bot": item.id in getattr(game_room, "bot_players", set()),
                     "presence": presence.get(item.id, "online"),
                     "on_hold": game_room.paused_by == item.id,

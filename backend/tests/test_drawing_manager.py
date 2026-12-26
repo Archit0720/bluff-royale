@@ -54,13 +54,21 @@ async def test_bot_drawer_generates_a_sketch():
 
     changed = await manager._tick(room)
 
+    assert not changed
+    room.selection_started_at -= 4
+    changed = await manager._tick(room)
     assert changed
     assert room.status == "playing"
     assert room.word == "house"
-    assert len(room.strokes) == 1
+    assert room.strokes == []
     assert room.bot_drawing_plan
     manager._run_bot_drawing(room, room.turn_started_at + 6)
-    assert len(room.strokes) > 1
+    assert len(room.strokes) == 1
+    next_stroke_at = room.bot_drawing_plan[0]["at"]
+    assert next_stroke_at > 6
+    assert not manager._run_bot_drawing(room, room.turn_started_at + next_stroke_at - 0.1)
+    assert manager._run_bot_drawing(room, room.turn_started_at + next_stroke_at)
+    assert len(room.strokes) == 2
     assert all(
         0 <= point[axis] <= 1
         for stroke in room.strokes

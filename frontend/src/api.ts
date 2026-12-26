@@ -49,10 +49,10 @@ export const api = {
   me: () => q('/auth/me'),
   setupUsername: (username: string) => post('/auth/me/username', { username }),
   profile: () => q('/auth/me/profile'),
-  updateProfile: (display_name: string, status: string, avatar_id: string | null) =>
+  updateProfile: (display_name: string, status: string, avatar_id: string | null, city: string) =>
     q('/auth/me/profile', {
       method: 'PATCH',
-      body: JSON.stringify({ display_name, status, avatar_id }),
+      body: JSON.stringify({ display_name, status, avatar_id, city }),
     }),
   logout: () => post('/auth/logout', {}),
   create: (player_name: string, deck_count = 1) =>
@@ -190,7 +190,8 @@ export const api = {
     post(`/drawing-guess/rooms/${gameId}/chat`, { text }),
   drawingRate: (gameId: string, rating: number) =>
     post(`/drawing-guess/rooms/${gameId}/rate`, { rating }),
-  seepQuickMatch: () => post('/seep/rooms/matchmaking/quick', {}),
+  seepQuickMatch: (mode: '1v1' | '2v2') =>
+    post('/seep/rooms/matchmaking/quick', { mode }),
   seepLeaveLobby: (gameId: string) => post(`/seep/rooms/${gameId}/leave`, {}),
   seepCreate: (player_name: string) =>
     post('/seep/rooms', { player_name }),

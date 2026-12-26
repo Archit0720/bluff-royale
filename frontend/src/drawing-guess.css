@@ -1989,6 +1989,45 @@
   }
 }
 
+@media (max-width: 760px) {
+  .dg-chat-panel,
+  .dg-chat-panel.dg-chat-open {
+    top: auto;
+    right: auto;
+    bottom: max(84px, calc(72px + env(safe-area-inset-bottom, 0px)));
+    left: max(8px, env(safe-area-inset-left));
+    transform: none;
+  }
+
+  .dg-chat-panel.dg-chat-closed {
+    width: 48px;
+    height: 48px;
+    max-height: 48px;
+    border-radius: 12px;
+  }
+
+  .dg-chat-panel.dg-chat-open {
+    width: min(340px, calc(100vw - 24px));
+    height: min(480px, 65dvh);
+    max-height: min(480px, 65dvh);
+    min-height: 180px;
+  }
+
+  .dg-chat-panel .dg-chat-header {
+    justify-content: flex-end;
+  }
+
+  .dg-chat-panel.dg-chat-open .dg-chat-header {
+    justify-content: space-between;
+  }
+
+  .dg-chat-panel .dg-chat-toggle {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+}
+
 @media (max-height: 480px) and (orientation: landscape) {
   .dg-stage {
     width: min(100%, calc((100vh - 205px) * 1.3334));

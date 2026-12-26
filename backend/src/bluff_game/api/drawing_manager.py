@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from math import cos, pi, sin
 
 from ..bot_identities import bot_identity
+from ..bot_strategies import think_seconds
 from ..config import ROOM_TTL_SECONDS
 from ..drawing_words import PROMPT_HINTS, choose_prompts, hint_for
 from ..matchmaking import (
@@ -775,12 +776,18 @@ class DrawingManager:
         if room.status == "choosing":
             drawer_id = room.drawer_order[room.drawer_index]
             if drawer_id in room.bot_players:
-                self._choose_word(
-                    room,
-                    random.choice(room.word_choices)["word"],
-                    started_at=now,
-                )
-                changed = True
+                round_index = len(room.round_results)
+                rng = random.Random(f"{room.id}:{round_index}:word-choice")
+                if (
+                    room.selection_started_at is not None
+                    and now - room.selection_started_at >= think_seconds(rng)
+                ):
+                    self._choose_word(
+                        room,
+                        random.choice(room.word_choices)["word"],
+                        started_at=now,
+                    )
+                    changed = True
             elif (
                 room.selection_started_at is not None
                 and now - room.selection_started_at >= WORD_SELECTION_SECONDS
@@ -985,17 +992,24 @@ class DrawingManager:
         ):
             return False
         elapsed = now - room.turn_started_at
-        changed = False
-        remaining = []
-        for entry in room.bot_drawing_plan:
-            if entry["at"] > elapsed:
-                remaining.append(entry)
-                continue
-            if len(room.strokes) < MAX_STROKES:
-                room.strokes.append(entry["stroke"])
-                changed = True
-        room.bot_drawing_plan = remaining
-        return changed
+        due_index = next(
+            (
+                index for index, entry in enumerate(room.bot_drawing_plan)
+                if entry["at"] <= elapsed
+            ),
+            None,
+        )
+        if due_index is None:
+            return False
+        entry = room.bot_drawing_plan.pop(due_index)
+        if len(room.strokes) >= MAX_STROKES:
+            room.bot_drawing_plan.clear()
+            return False
+        room.strokes.append(entry["stroke"])
+        lateness = max(0, elapsed - entry["at"])
+        for remaining in room.bot_drawing_plan[due_index:]:
+            remaining["at"] += lateness
+        return True
 
     def _run_bot_raters(self, room, now):
         if room.rating_started_at is None or not room.bot_plan:
@@ -1176,11 +1190,12 @@ class DrawingManager:
         }]
         if drawer_id in room.bot_players:
             sketch = _bot_sketch(room.word)
-            step = max(0.65, min(1.4, 12 / max(len(sketch) - 1, 1)))
-            room.bot_drawing_plan = [
-                {"at": index * step, "stroke": stroke}
-                for index, stroke in enumerate(sketch)
-            ]
+            rng = random.Random(f"{room.id}:{len(room.round_results)}:{room.word}")
+            at = 1.0
+            room.bot_drawing_plan = []
+            for stroke in sketch:
+                at += rng.uniform(2.0, 2.8)
+                room.bot_drawing_plan.append({"at": at, "stroke": stroke})
 
     def _start_rating(self, room, timed_out=False):
         drawer_id = room.drawer_order[room.drawer_index]
@@ -1306,6 +1321,7 @@ class DrawingManager:
                     "id": item.id,
                     "name": item.name,
                     "picture": room.seat_profiles.get(item.id, {}).get("picture"),
+                    "city": room.seat_profiles.get(item.id, {}).get("city"),
                     "is_bot": item.id in room.bot_players,
                     "score": item.score,
                     "turns_drawn": item.turns_drawn,
@@ -1523,6 +1539,7 @@ class DrawingManager:
                     "id": item.id,
                     "name": item.name,
                     "picture": room.seat_profiles.get(item.id, {}).get("picture"),
+                    "city": room.seat_profiles.get(item.id, {}).get("city"),
                     "is_bot": item.id in room.bot_players,
                     "score": item.score,
                     "presence": presence.get(item.id, "online"),

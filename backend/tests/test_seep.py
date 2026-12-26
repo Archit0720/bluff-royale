@@ -1,5 +1,8 @@
+import random
+
 import pytest
 
+from bluff_game.bot_strategies import think_seconds
 from bluff_game.seep import SeepGame, SeepPlayer, card_points, card_value
 
 
@@ -9,6 +12,13 @@ def make_game(mode="1v1", seed=7):
     game = SeepGame(players, mode)
     game.start(seed)
     return game
+
+
+def test_bot_turn_delays_stay_within_human_pacing_window():
+    assert all(
+        3.0 <= think_seconds(random.Random(seed)) <= 4.0
+        for seed in range(100)
+    )
 
 
 def finish_opening(game):
@@ -100,6 +110,33 @@ def test_sweep_on_first_play_gets_twenty_five_points():
     game.act("p0", "capture", "5C", ["2C", "3D"])
 
     assert game.sweeps == [{"team": 0, "player_id": "p0", "bonus": 25}]
+
+
+def test_third_team_seep_per_deal_withholds_bonus_and_deducts_one_hundred_points():
+    game = make_game("2v2")
+    finish_opening(game)
+    game.status = "playing"
+    game.players[0].cards = ["2H", "3H"]
+    game.players[2].cards = ["4D", "5D"]
+    game.floor = ["2C"]
+    game.houses = []
+    game.team_captures = {0: [], 1: []}
+    game.sweeps = []
+    game.plays_this_deal = 1
+
+    game._capture(game.players[0], "2H", ["2C"])
+    game.floor = ["4C"]
+    game._capture(game.players[2], "4D", ["4C"])
+    game.floor = ["3C"]
+    game._capture(game.players[0], "3H", ["3C"])
+
+    assert game.sweeps == [
+        {"team": 0, "player_id": "p0", "bonus": 50},
+        {"team": 0, "player_id": "p2", "bonus": 50},
+        {"team": 0, "player_id": "p0", "bonus": 0, "penalty": 100},
+    ]
+    assert game._live_hand_scores()[0] == 0
+    assert game._live_scores()[0] == game.team_scores[0]
 
 
 def test_house_requires_a_matching_keeper_card():

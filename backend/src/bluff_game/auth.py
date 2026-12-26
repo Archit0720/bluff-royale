@@ -59,6 +59,7 @@ class User(Base):
     picture: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     avatar_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    city: Mapped[str] = mapped_column(String(80), default="", server_default="")
     friend_code: Mapped[str | None] = mapped_column(
         String(12),
         unique=True,
@@ -303,6 +304,7 @@ class AuthService:
                 "google_picture": user.picture,
                 "avatar_id": user.avatar_id,
                 "status": user.status,
+                "city": user.city,
             }
 
     def email_for_user(self, user_id: str):
@@ -397,6 +399,7 @@ class AuthService:
                 "google_picture": user.picture,
                 "avatar_id": user.avatar_id,
                 "status": user.status,
+                "city": user.city,
                 "email": user.email,
                 "verified_email": True,
                 "friend_code": user.friend_code,
@@ -441,6 +444,7 @@ class AuthService:
         user_id: str,
         display_name: str,
         status: str,
+        city: str = "",
         avatar_id: str | None = None,
         update_avatar: bool = False,
     ):
@@ -450,6 +454,7 @@ class AuthService:
                 return None
             user.display_name = display_name.strip()
             user.status = status.strip()
+            user.city = city.strip()
             if update_avatar:
                 if avatar_id is not None and avatar_id not in FREE_AVATARS:
                     raise ValueError("Unknown avatar.")
@@ -669,6 +674,7 @@ class AuthService:
                 "picture": _profile_picture(user),
                 "avatar_id": user.avatar_id,
                 "status": user.status,
+                "city": user.city,
             }
             created_at = user.created_at
             session.close()

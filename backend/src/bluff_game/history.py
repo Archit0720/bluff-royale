@@ -107,6 +107,12 @@ class History:
                 )
                 connection.execute(
                     text(
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS city "
+                        "VARCHAR(80) NOT NULL DEFAULT ''"
+                    )
+                )
+                connection.execute(
+                    text(
                         "ALTER TABLE users ADD COLUMN IF NOT EXISTS friend_code "
                         "VARCHAR(12)"
                     )
@@ -177,6 +183,13 @@ class History:
                     connection.execute(
                         text(
                             "ALTER TABLE users ADD COLUMN status "
+                            "VARCHAR(80) NOT NULL DEFAULT ''"
+                        )
+                    )
+                if "city" not in columns:
+                    connection.execute(
+                        text(
+                            "ALTER TABLE users ADD COLUMN city "
                             "VARCHAR(80) NOT NULL DEFAULT ''"
                         )
                     )

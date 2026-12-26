@@ -174,7 +174,7 @@ class TeenPattiManager:
         if actor.id in bots:
             if getattr(room, "bot_act_at", None) is None:
                 skill = room.seat_profiles.get(actor.id, {}).get("skill", "balanced")
-                room.bot_act_at = now + think_seconds(random, skill)
+                room.bot_act_at = now + think_seconds(random)
             if now < room.bot_act_at:
                 return
             await self.run_bot_turn(room, actor)
@@ -587,6 +587,7 @@ class TeenPattiManager:
                     "id": player.id,
                     "name": player.name,
                     "picture": room.seat_profiles.get(player.id, {}).get("picture"),
+                    "city": room.seat_profiles.get(player.id, {}).get("city"),
                     "is_bot": player.id in getattr(room, "bot_players", set()),
                     "coins": player.coins,
                     "folded": (
@@ -634,6 +635,7 @@ class TeenPattiManager:
         state["match_standings"] = self.match_standings(room)
         for item in state.get("players", []):
             item["is_bot"] = item["id"] in getattr(room, "bot_players", set())
+            item["city"] = room.seat_profiles.get(item["id"], {}).get("city")
         state["is_spectator"] = player is None
         state["matchmaking"] = bool(getattr(room, "matchmaking", False))
         state["turn_limit_seconds"] = TEEN_PATTI_TURN_SECONDS

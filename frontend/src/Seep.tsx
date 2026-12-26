@@ -18,7 +18,7 @@ type Props = {
   initialCode?: string;
   playSound: (sound?: UiSound) => void;
   onExit: () => void;
-  /** Immediately join the hostless quick-match queue on mount. */
+  /** Show hostless quick-match setup instead of the private-room entry form. */
   autoQuickMatch?: boolean;
 };
 type Session = { gameId: string; playerId: string; spectating?: boolean };
@@ -130,6 +130,7 @@ function errorText(cause: unknown, fallback: string) {
 export default function Seep({ initialName, initialCode = '', playSound: rawPlaySound, onExit, autoQuickMatch = false }: Props) {
   const [name, setName] = useState(initialName);
   const [code, setCode] = useState(initialCode.toUpperCase());
+  const [quickMode, setQuickMode] = useState<'1v1' | '2v2'>('2v2');
   const [session, setSession] = useState<Session | null>(() => (initialCode || autoQuickMatch ? null : loadSession()));
   const [room, setRoom] = useState<any>(null);
   const [game, setGame] = useState<any>(null);
@@ -169,7 +170,6 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
   const lastEndKey = useRef('');
   const initializedSeepEvents = useRef(false);
   const timers = useRef<number[]>([]);
-  const quickStarted = useRef(false);
   const chatEnd = useRef<HTMLDivElement>(null);
   const coarsePointer = useMemo(
     () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches,
@@ -284,11 +284,12 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
   const chatCount: number = (game?.recent_emotes || []).length;
 
   // ---- hostless quick match ----
-  const startQuickMatch = useCallback(async () => {
+  const startQuickMatch = useCallback(async (targetMode: '1v1' | '2v2') => {
+    setQuickMode(targetMode);
     setBusy(true);
     setError('');
     try {
-      const result = await api.seepQuickMatch();
+      const result = await api.seepQuickMatch(targetMode);
       resetLocal();
       updateSession({ gameId: result.game_id, playerId: result.player_id });
     } catch (cause) {
@@ -297,12 +298,6 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
       setBusy(false);
     }
   }, [resetLocal, updateSession]);
-
-  useEffect(() => {
-    if (!autoQuickMatch || quickStarted.current) return;
-    quickStarted.current = true;
-    void startQuickMatch();
-  }, [autoQuickMatch, startQuickMatch]);
 
   // ---- phase sounds / haptics ----
   useEffect(() => {
@@ -394,7 +389,13 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
     if (lastSeepKey.current === key) return;
     lastSeepKey.current = key;
     const player = game.players.find((item: any) => item.id === event.player_id);
-    setSeepCelebration({ key, playerName: player?.name || 'Player', team: player?.team ?? 0, bonus: event.bonus });
+    setSeepCelebration({
+      key,
+      playerName: player?.name || 'Player',
+      team: player?.team ?? 0,
+      bonus: event.bonus,
+      penalty: event.penalty || 0,
+    });
     playSound('sweep');
     hap('success');
     later(() => setSeepCelebration((current: any) => (current?.key === key ? null : current)), 4200);
@@ -532,7 +533,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
     resetLocal();
     hap('confirm');
     playSound('confirm');
-    await startQuickMatch();
+    await startQuickMatch(quickMode);
   }
 
   async function submitMove(move: SeepMove) {
@@ -598,9 +599,17 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
         <section className="seep-entry seep-finding" aria-busy={busy}>
           <span className="seep-finding-orb" aria-hidden="true"><i>♦</i></span>
           <h1>SEEP</h1>
-          <p role="status">{error ? 'We could not reach a table.' : 'Finding you a table…'}</p>
+          <p role="status">{error ? 'We could not reach a table.' : 'Choose your table size.'}</p>
+          <div className="seep-quick-mode" role="group" aria-label="Choose quick-match table size">
+            <button type="button" className="gold" disabled={busy} onClick={() => void startQuickMatch('1v1')}>
+              1v1 <small>PLAY HEAD-TO-HEAD</small>
+            </button>
+            <button type="button" className="gold" disabled={busy} onClick={() => void startQuickMatch('2v2')}>
+              2v2 <small>PLAY WITH A PARTNER</small>
+            </button>
+          </div>
+          {busy && <small>Searching for a {quickMode} game…</small>}
           {error && <div className="err" role="alert">{error}</div>}
-          {error && <button type="button" className="gold" disabled={busy} onClick={() => void startQuickMatch()}>TRY AGAIN</button>}
           <button type="button" className="dark" onClick={onExit}>CANCEL</button>
         </section>
       </main>
@@ -650,6 +659,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
         <QuickMatchLobby
           gameType="seep"
           gameLabel="SEEP"
+          matchNote={`${room.matchmaking_mode || '2v2'} · teams stay together through each Baazi`}
           icon="♦"
           roomCode={room.game_id}
           room={room}
@@ -917,7 +927,11 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
             <div className="seep-celebration-title">
               <small>{seepCelebration.playerName.toUpperCase()} · SEEP!</small>
               <h2>CLEAN SWEEP!</h2>
-              <p>TEAM {seepCelebration.team + 1} · +{seepCelebration.bonus} POINTS</p>
+              <p>
+                TEAM {seepCelebration.team + 1} · {seepCelebration.penalty
+                  ? `-${seepCelebration.penalty} POINT PENALTY`
+                  : `+${seepCelebration.bonus} POINTS`}
+              </p>
             </div>
           </section>
         </div>
@@ -960,7 +974,13 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
             <section className="seep-deal-result" aria-live="polite" aria-label="Deal result">
               <span className="eyebrow">DEAL RESULT</span>
               <div className="seep-round-scores">{[0, 1].map((team) => <article key={team} className={`seep-team-${team === 0 ? 'one' : 'two'}`}><small>{ownTeam === team ? 'YOUR TEAM' : `TEAM ${team + 1}`}</small><b>+<CountUp value={game.hand_scores[team]} motion={motion} /></b><span>{game.team_scores[team]} TOTAL</span></article>)}</div>
-              {game.sweeps.map((sweep: any, index: number) => <p className="seep-sweep-note" key={index}>SEEP! Team {sweep.team + 1} · +{sweep.bonus} points.</p>)}
+              {game.sweeps.map((sweep: any, index: number) => (
+                <p className="seep-sweep-note" key={index}>
+                  SEEP! Team {sweep.team + 1} · {sweep.penalty
+                    ? `-${sweep.penalty} point penalty; no bonus.`
+                    : `+${sweep.bonus} points.`}
+                </p>
+              ))}
               {canChooseDealer
                 ? (
                   <div className="seep-next-deal">
@@ -1127,7 +1147,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
         <div>
           <p>Bid a value from 9 to 13. Play the bid card to capture matching floor cards, build a house of that value, or place it on the floor.</p>
           <p>Build at most two houses of different values and keep a matching card to protect yours. A teammate can support a partner's house. You may raise an uncemented opponent's house; a Pakka house cannot be increased or broken. Keep your last matching card to capture your own house.</p>
-          <p>Spades score their face value, other aces 1, and the 10♦ scores 6. An opening-play sweep earns 25 points; other sweeps earn 50, except a sweep on the last play has no bonus. Khoti (either team below 20, including bonuses) takes precedence; otherwise a 100-point cumulative lead ends the Baazi after a deal. Scores reset for the next Baazi. The losing team chooses its dealer; for ordinary deals, the lower-scoring team deals next, and tied deal scores require both teams to agree on a dealer. You have {totalSeconds} seconds per turn.</p>
+          <p>Spades score their face value, other aces 1, and the 10♦ scores 6. An opening-play sweep earns 25 points; other sweeps earn 50, except a sweep on the last play has no bonus. Each team may earn seep bonuses on at most two sweeps per deal; a third or later seep earns no bonus and costs that team 100 points. Khoti (either team below 20, including bonuses and penalties) takes precedence; otherwise a 100-point cumulative lead ends the Baazi after a deal. Scores reset for the next Baazi. The losing team chooses its dealer; for ordinary deals, the lower-scoring team deals next, and tied deal scores require both teams to agree on a dealer. You have {totalSeconds} seconds per turn.</p>
         </div>
       </details>
       {!wide && (

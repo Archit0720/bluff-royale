@@ -52,7 +52,7 @@ type Screen =
 type Session = { gameId: string; playerId: string; name: string; spectating?: boolean };
 type GameType = 'bluff' | 'teen_patti' | 'drawing_guess' | 'seep';
 type InviteTarget = { gameType: GameType; roomCode: string; screen: 'play' | 'teen-patti' | 'drawing-guess' | 'seep' };
-type Profile = { display_name: string; picture: string | null; google_picture?: string | null; avatar_id?: AvatarId | null; status?: string; username?: string | null; username_set?: boolean };
+type Profile = { display_name: string; picture: string | null; google_picture?: string | null; avatar_id?: AvatarId | null; status?: string; city?: string; username?: string | null; username_set?: boolean };
 type EmoteName = 'laugh' | 'wow' | 'clap' | 'heart' | 'bluff' | 'cool' | 'fire' | 'crown' | 'eyes' | 'sweat' | 'shrug';
 type DialogueName =
   | 'arre_bhai'
@@ -254,6 +254,7 @@ function App() {
   const [profileData, setProfileData] = useState<any>(null);
   const [profileName, setProfileName] = useState('');
   const [profileStatus, setProfileStatus] = useState('');
+  const [profileCity, setProfileCity] = useState('');
   const [profileAvatarId, setProfileAvatarId] = useState<AvatarId | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
@@ -551,6 +552,7 @@ function App() {
       setProfileData(profile);
       setProfileName(profile.display_name);
       setProfileStatus(profile.status || '');
+      setProfileCity(profile.city || '');
       setProfileAvatarId(profile.avatar_id || null);
       setAuth({ status: 'signed_in', profile: { display_name: profile.display_name, picture: profile.picture, status: profile.status, username: profile.username, username_set: true } });
       setName(profile.username);
@@ -570,6 +572,7 @@ function App() {
       setProfileData(profile);
       setProfileName(profile.display_name);
       setProfileStatus(profile.status || '');
+      setProfileCity(profile.city || '');
       setProfileAvatarId(profile.avatar_id || null);
     } catch (cause) {
       await handleRequestError(cause, async () => {
@@ -588,10 +591,11 @@ function App() {
     setProfileSaving(true);
     setError('');
     try {
-      const profile = await api.updateProfile(profileName, profileStatus, profileAvatarId);
+      const profile = await api.updateProfile(profileName, profileStatus, profileAvatarId, profileCity);
       setProfileData(profile);
       setProfileName(profile.display_name);
       setProfileStatus(profile.status || '');
+      setProfileCity(profile.city || '');
       setProfileAvatarId(profile.avatar_id || null);
       if (auth.status === 'signed_in') {
         setAuth({
@@ -601,6 +605,7 @@ function App() {
             display_name: profile.display_name,
             picture: profile.picture,
             avatar_id: profile.avatar_id,
+            city: profile.city,
           },
         });
       }
@@ -1560,6 +1565,7 @@ function App() {
                   </div>
                 </fieldset>
                 <label>STATUS<input value={profileStatus} maxLength={80} placeholder="A short line about you" onChange={(event) => setProfileStatus(event.target.value)} /></label>
+                <label>CITY<input value={profileCity} maxLength={80} autoComplete="address-level2" placeholder="Your city (optional)" onChange={(event) => setProfileCity(event.target.value)} /></label>
                 <label>GOOGLE EMAIL<input value={profileData.email} readOnly aria-readonly="true" /><small>Verified by Google and read-only.</small></label>
                 <button className="gold" type="submit" disabled={profileSaving || !profileName.trim()}>{profileSaving ? 'SAVING…' : 'SAVE PROFILE'}</button>
               </form>

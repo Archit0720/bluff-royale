@@ -45,6 +45,7 @@ class SeepRoom:
     bot_arrivals: list[float] = field(default_factory=list)
     missed_turns: dict[str, int] = field(default_factory=dict)
     auto_kicked_users: set[str] = field(default_factory=set)
+    matchmaking_mode: str = "2v2"
 
     @property
     def status(self):
@@ -90,15 +91,11 @@ class SeepManager:
         """-> (mode, bots wanted now, final bots, window closed)."""
         now = time.time() if now is None else now
         humans = human_count(room)
-        rng = random.Random(f"{room.id}:{humans}")
-        if humans >= 4:
-            return "2v2", 0, 0, True
-        if humans == 1 and rng.random() < 0.3:
-            mode, target = "1v1", 1
-        else:
-            mode, target = "2v2", 4 - humans
+        mode = getattr(room, "matchmaking_mode", "2v2")
+        seats = 2 if mode == "1v1" else 4
+        target = max(0, seats - humans)
         deadline = room.matchmaking_deadline or now
-        if now >= deadline:
+        if humans >= seats or now >= deadline:
             return mode, target, target, True
         arrived = sum(1 for stamp in room.bot_arrivals if stamp <= now)
         return mode, min(target, arrived), target, False
@@ -118,7 +115,7 @@ class SeepManager:
         humans = [item for item in room.players if item.id not in room.bot_players]
         bots = [item for item in room.players if item.id in room.bot_players]
         if mode == "1v1":
-            seats = [humans[0], bots[0]] if humans else bots[:2]
+            seats = humans[:2] + bots[:2 - len(humans)]
             random.shuffle(seats)
             return seats
         # Partners occupy opposite seats (0/2 and 1/3); humans are paired first.
@@ -166,7 +163,9 @@ class SeepManager:
             if player.id not in room.bot_players
         )
 
-    async def quick_match(self, user_id, player_name, profile=None):
+    async def quick_match(self, user_id, player_name, profile=None, mode="2v2"):
+        if mode not in ("1v1", "2v2"):
+            raise ValueError("Choose either 1v1 or 2v2.")
         async with self.store.room_lock("matchmaking:seep"):
             now = time.time()
             candidate = None
@@ -177,14 +176,16 @@ class SeepManager:
                     return room, self.player_for_user(room, user_id)
                 if (
                     candidate is None
+                    and getattr(room, "matchmaking_mode", "2v2") == mode
                     and now < (room.matchmaking_deadline or 0)
-                    and human_count(room) < 4
+                    and human_count(room) < (2 if mode == "1v1" else 4)
                     and await self._lobby_alive(room)
                 ):
                     candidate = room
 
             if candidate is None:
                 room, player = await self.create(user_id, player_name, profile)
+                room.matchmaking_mode = mode
                 open_search(room, now)
                 await self.save(room)
                 return room, player
@@ -236,7 +237,7 @@ class SeepManager:
             if current.id in room.bot_players:
                 skill = room.seat_profiles.get(current.id, {}).get("skill", "balanced")
                 rng = random.Random(f"{room.id}:{game.hand_number}:{len(game.event_log)}:{game.move_seq}")
-                if now - game.turn_started_at >= think_seconds(rng, skill, 1.1):
+                if now - game.turn_started_at >= think_seconds(rng):
                     changed = self._bot_move(room, current, skill, rng)
                     if changed:
                         await self._bot_chatter(room, current, skill, rng)
@@ -556,11 +557,19 @@ class SeepManager:
             "is_spectator": player is None,
             "player_id": player.id if player else None,
             **lobby_fields(room, 4),
+            "max_seats": (
+                2
+                if room.matchmaking
+                and getattr(room, "matchmaking_mode", "2v2") == "1v1"
+                else 4
+            ),
+            "matchmaking_mode": getattr(room, "matchmaking_mode", "2v2"),
             "players": [
                 {
                     "id": item.id,
                     "name": item.name,
                     "picture": room.seat_profiles.get(item.id, {}).get("picture"),
+                    "city": room.seat_profiles.get(item.id, {}).get("city"),
                     "is_bot": item.id in room.bot_players,
                     "presence": presence.get(item.id, "online"),
                 }
@@ -581,6 +590,7 @@ class SeepManager:
         for item in state["players"]:
             item["is_bot"] = item["id"] in room.bot_players
             item["picture"] = room.seat_profiles.get(item["id"], {}).get("picture")
+            item["city"] = room.seat_profiles.get(item["id"], {}).get("city")
         state["matchmaking"] = room.matchmaking
         state["game_id"] = room.id
         state["auto_next_deal_at"] = (

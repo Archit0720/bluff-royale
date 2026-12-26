@@ -81,7 +81,8 @@ export default function QuickMatchLobby({
   }, [players.map((player) => player.id).join('|')]);
 
   const maxSeats = Math.min(room?.max_seats ?? 8, 8);
-  const slots = Math.min(maxSeats, Math.max(gameType === 'seep' ? 4 : 5, players.length));
+  const minSlots = gameType === 'seep' ? (maxSeats === 2 ? 2 : 4) : 5;
+  const slots = Math.min(maxSeats, Math.max(minSlots, players.length));
   const seconds = Math.ceil(left);
   const ready = seconds <= 1 && players.length >= 2;
   const progress = Math.min(1, Math.max(0, 1 - left / total));

@@ -35,6 +35,10 @@ class SeepStartRequest(ActionRequest):
     mode: Literal["1v1", "2v2"]
 
 
+class SeepQuickMatchRequest(ActionRequest):
+    mode: Literal["1v1", "2v2"] = "2v2"
+
+
 class SeepBidRequest(ActionRequest):
     bid_value: int = Field(ge=9, le=13)
 

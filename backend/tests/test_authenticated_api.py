@@ -105,11 +105,12 @@ def test_free_avatar_selection_and_google_photo_fallback(monkeypatch, tmp_path):
 
     selected = client.patch(
         "/auth/me/profile",
-        json={"display_name": "Avatar Player", "avatar_id": "fox"},
+        json={"display_name": "Avatar Player", "avatar_id": "fox", "city": "Pune"},
         headers={"Origin": ORIGIN},
     )
     assert selected.status_code == 200
     assert selected.json()["avatar_id"] == "fox"
+    assert selected.json()["city"] == "Pune"
     assert selected.json()["picture"].startswith("data:image/svg+xml;base64,")
 
     invalid = client.patch(
@@ -126,6 +127,7 @@ def test_free_avatar_selection_and_google_photo_fallback(monkeypatch, tmp_path):
     )
     assert cleared.status_code == 200
     assert cleared.json()["avatar_id"] is None
+    assert cleared.json()["city"] == ""
     assert cleared.json()["picture"] == cleared.json()["google_picture"]
 
 
@@ -1913,11 +1915,32 @@ def test_seep_quick_match_seats_bots_and_plays_on(monkeypatch, tmp_path):
 
     game = stored.game
     for _ in range(600):
-        if game.status in ("hand_complete", "finished"):
+        if game.status in ("hand_complete", "baazi_complete", "finished"):
             break
         game.turn_started_at = 1
         client.get(f"/seep/rooms/{room_id}/state")
-    assert game.status in ("hand_complete", "finished")
+    assert game.status in ("hand_complete", "baazi_complete", "finished")
+
+
+def test_seep_quick_match_honors_requested_head_to_head_mode(monkeypatch, tmp_path):
+    client, _ = build_client(tmp_path / "quick-seep-1v1.sqlite", monkeypatch)
+    sign_in(client, "quick-seep-1v1", "quick-seep-1v1@example.test")
+
+    matched = client.post(
+        "/seep/rooms/matchmaking/quick",
+        json={"mode": "1v1"},
+        headers={"Origin": ORIGIN},
+    )
+    assert matched.status_code == 200
+    room_id = matched.json()["game_id"]
+    stored = client.app.state.seep_manager.store.data[f"seep:{room_id}"]
+    assert stored.matchmaking_mode == "1v1"
+    assert client.get(f"/seep/rooms/{room_id}").json()["max_seats"] == 2
+
+    _open_search_window(stored)
+    state = client.get(f"/seep/rooms/{room_id}/state").json()
+    assert state["mode"] == "1v1"
+    assert len(state["players"]) == 2
 
 
 def test_drawing_quick_match_bots_guess(monkeypatch, tmp_path):

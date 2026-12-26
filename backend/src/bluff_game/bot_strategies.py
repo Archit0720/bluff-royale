@@ -22,16 +22,9 @@ SKILL_NOISE = {"cautious": 0.07, "balanced": 0.09, "bold": 0.1, "calculated": 0.
 
 # ---------------------------------------------------------------- timing
 
-def think_seconds(rng: random.Random, skill: str = "balanced", weight: float = 1.0) -> float:
-    """How long a seat 'thinks' before acting; keeps the table feeling human."""
-    base = rng.uniform(1.5, 3.6) * weight
-    if skill == "calculated":
-        base += rng.uniform(0.2, 0.9)
-    elif skill == "bold":
-        base -= rng.uniform(0.0, 0.5)
-    if rng.random() < 0.12:
-        base += rng.uniform(1.2, 2.6)  # the occasional long pause
-    return max(1.1, base)
+def think_seconds(rng: random.Random) -> float:
+    """Give bot turns a human-like pause before acting."""
+    return rng.uniform(3.0, 4.0)
 
 
 # ------------------------------------------------------------------ bluff
@@ -350,7 +343,7 @@ def _seep_score(before, after, player, team, action, card, ids, house_value, ski
     points = sum(_seep_card_points(item) for item in new_cards)
     score = points * 1.0 + len(new_cards) * 0.25
     if len(after.sweeps) > len(before.sweeps):
-        score += after.sweeps[-1]["bonus"] * 0.7
+        score += (after.sweeps[-1]["bonus"] - after.sweeps[-1].get("penalty", 0)) * 0.7
     value = card_value(card)
     if action == "throw":
         score -= _seep_card_points(card) * 1.6 + 1.0
