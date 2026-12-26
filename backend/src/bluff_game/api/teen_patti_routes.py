@@ -18,6 +18,7 @@ router = APIRouter(prefix="/teen-patti/rooms", tags=["teen-patti"])
 async def quick_match(
     request: Request,
     identity=Depends(current_identity),
+    body: TeenPattiStartRequest | None = None,
 ):
     try:
         profile = request.app.state.auth.profile(identity.user_id) or {}
@@ -25,6 +26,7 @@ async def quick_match(
             identity.user_id,
             profile.get("display_name", "Player"),
             profile,
+            body.hands if body else 5,
         )
         return {
             "game_id": room.id,

@@ -292,6 +292,8 @@ class TeenPattiManager:
         )
 
     async def quick_match(self, user_id, player_name, profile=None, hands=5):
+        if type(hands) is not int or hands not in (3, 5, 10):
+            raise ValueError("Choose a match length of 3, 5, or 10 hands.")
         async with self.store.room_lock("matchmaking:teen-patti"):
             now = time.time()
             candidate = None
@@ -302,6 +304,7 @@ class TeenPattiManager:
                     return room, self.player_for_user(room, user_id)
                 if (
                     candidate is None
+                    and room.hands_limit == hands
                     and now < (room.matchmaking_deadline or 0)
                     and human_count(room) < MAX_PLAYERS
                     and await self._lobby_alive(room)
@@ -310,7 +313,7 @@ class TeenPattiManager:
 
             if candidate is None:
                 room, player = await self.create(user_id, player_name, profile)
-                room.hands_limit = random.choice((3, 5, 10))
+                room.hands_limit = hands
                 open_search(room, now)
                 await self.save(room)
                 return room, player
@@ -521,7 +524,7 @@ class TeenPattiManager:
             if not room.history_saved:
                 self.history.save_teen_patti(room)
             return
-        self._start_hand(room, eligible)
+        self._start_hand(room, room.players)
         room.hand_completed_at = None
 
     async def act(self, room_id, user_id, action):

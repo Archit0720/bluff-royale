@@ -878,43 +878,7 @@ class DrawingManager:
         )
 
     async def quick_match(self, user_id, player_name, profile=None):
-        async with self.store.room_lock("matchmaking:drawing"):
-            now = time.time()
-            candidate = None
-            for room in list(getattr(self.store, "data", {}).values()):
-                if not isinstance(room, DrawingRoom) or not getattr(room, "matchmaking", False):
-                    continue
-                if room.status != "waiting":
-                    continue
-                if user_id in room.seat_users.values():
-                    return room, self.player_for_user(room, user_id)
-                if (
-                    candidate is None
-                    and now < (room.matchmaking_deadline or 0)
-                    and human_count(room) < MAX_PLAYERS
-                    and await self._lobby_alive(room)
-                ):
-                    candidate = room
-
-            if candidate is None:
-                room, player = await self.create(user_id, player_name)
-                room.seat_profiles[player.id] = profile or {}
-                open_search(room, now)
-                await self.save(room)
-                return room, player
-
-            room = candidate
-            name = player_name.strip()
-            if any(item.name.casefold() == name.casefold() for item in room.players):
-                name = f"{name[:26]}_{secrets.randbelow(90) + 10}"
-            player = DrawingPlayer(secrets.token_urlsafe(12), name)
-            room.players.append(player)
-            room.seat_users[player.id] = user_id
-            room.seat_profiles[player.id] = profile or {}
-            extend_for_human(room, now)
-            await self.save(room)
-            await self.store.touch_presence(self._key(room.id), player.id)
-            return room, player
+        raise ValueError("Draw & Guess is room-only. Create or join a private room.")
 
     async def leave_lobby(self, room_id, user_id):
         key = self._key(room_id)

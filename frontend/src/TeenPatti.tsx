@@ -9,6 +9,7 @@ import RoomInvitePanel from './RoomInvitePanel';
 import SpectatorList from './SpectatorList';
 import PlayerActionMenu from './PlayerActionMenu';
 import QuickMatchLobby from './QuickMatchLobby';
+import DraggableChatLauncher from './DraggableChatLauncher';
 import { haptic } from './haptics';
 import './teen-patti.css';
 import './teen-patti-v2.css';
@@ -278,7 +279,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
   const [potPulse, setPotPulse] = useState(0);
   const [burst, setBurst] = useState<{ key: string; winnerId: string; mine: boolean } | null>(null);
   const [nextLeft, setNextLeft] = useState<number | null>(null);
-  const [searching, setSearching] = useState(autoQuickMatch);
+  const [searching, setSearching] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
   const lastEmoteKey = useRef('');
@@ -290,7 +291,6 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
   const lastHandKey = useRef('');
   const lastFinalKey = useRef('');
   const lastSeen = useRef<boolean | null>(null);
-  const quickStarted = useRef(false);
   const tableRef = useRef<HTMLDivElement>(null);
   const potRef = useRef<HTMLDivElement>(null);
   const motion = readMotion();
@@ -317,19 +317,12 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
     return () => { alive = false; window.clearInterval(timer); };
   }, [session?.gameId]);
 
-  /* quick match on mount */
-  useEffect(() => {
-    if (!autoQuickMatch || quickStarted.current) return;
-    quickStarted.current = true;
-    void startQuickMatch();
-  }, []);
-
   async function startQuickMatch() {
     setSearching(true);
     setError('');
     haptic('confirm');
     try {
-      const found = await api.teenPattiQuickMatch();
+      const found = await api.teenPattiQuickMatch(selectedHands);
       setRoom(null);
       setGame(null);
       lastGameEventKey.current = null;
@@ -627,7 +620,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
   /* ----------------------------------------------------------------- screens */
 
   if (!session) {
-    if (autoQuickMatch && (searching || !error)) {
+    if (searching) {
       return (
         <main className="page casino tp-page">
           <button type="button" className="back" onClick={onExit}>← GAMES</button>
@@ -646,7 +639,18 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
           <span className="eyebrow">PLAYADDA · VIRTUAL COINS ONLY</span>
           <h1>TEEN <b>PATTI</b></h1>
           <p>Three cards. One table. No real money, ever.</p>
-          <button type="button" className="gold tpv-entry-btn" disabled={busy || searching} onClick={() => void startQuickMatch()}>{searching ? 'FINDING A TABLE…' : '⚡ QUICK MATCH'}</button>
+          {autoQuickMatch && (
+            <>
+              <label className="tp-match-length" htmlFor="tp-quick-hands">QUICK MATCH LENGTH
+                <select id="tp-quick-hands" value={selectedHands} disabled={busy} onChange={(event) => setSelectedHands(Number(event.target.value) as 3 | 5 | 10)}>
+                  <option value={3}>3 HANDS</option>
+                  <option value={5}>5 HANDS</option>
+                  <option value={10}>10 HANDS</option>
+                </select>
+              </label>
+              <button type="button" className="gold tpv-entry-btn" disabled={busy} onClick={() => void startQuickMatch()}>⚡ QUICK MATCH</button>
+            </>
+          )}
           <div className="or">OR PLAY WITH FRIENDS</div>
           <label htmlFor="tp-name">PLAYER NAME<input id="tp-name" autoComplete="nickname" value={name} maxLength={30} onChange={(event) => setName(event.target.value)} placeholder="Your table name" /></label>
           <button type="button" className="gold tpv-entry-btn" disabled={!name.trim() || busy} onClick={() => void run(createRoom, false)}>CREATE TABLE</button>
@@ -1026,8 +1030,9 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
         )}
       </section>
 
-      <aside className="tpv-chat-float">
+      <DraggableChatLauncher storageKey="tp-chat-launcher-y" className="draggable-chat-anchor tpv-chat-float">
         <button
+          data-chat-drag-handle
           type="button"
           className="tpv-chat-launcher"
           aria-expanded={chatOpen}
@@ -1050,7 +1055,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
             </form>
           </section>
         )}
-      </aside>
+      </DraggableChatLauncher>
 
       {/* dialogs */}
       {dialog === 'scores' && (

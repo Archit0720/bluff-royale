@@ -12,6 +12,7 @@ import { BluffReveal, Confetti, ConfirmDialog, DealIntro, Podium, cardLabel, use
 import './bluff.css';
 import TeenPatti from './TeenPatti';
 import DrawingGuess from './DrawingGuess';
+import DraggableChatLauncher from './DraggableChatLauncher';
 import Seep from './Seep';
 import { useRoyaleAudio } from './royale-audio';
 import HomeBackdrop from './HomeBackdrop';
@@ -175,6 +176,8 @@ function describeEvent(event: any, players: any[]) {
 }
 
 function App() {
+  const configuredApkUrl = import.meta.env.VITE_ANDROID_APK_URL?.trim() || '';
+  const androidApkUrl = configuredApkUrl.startsWith('https://') ? configuredApkUrl : '';
   const [inviteTarget] = useState<InviteTarget | null>(() => {
     const params = new URLSearchParams(window.location.search);
     const roomCode = params.get('room')?.trim().toUpperCase() || '';
@@ -244,6 +247,7 @@ function App() {
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [unreadAnnouncements, setUnreadAnnouncements] = useState(0);
   const [announcementPopup, setAnnouncementPopup] = useState<any | null>(null);
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [announcementMessage, setAnnouncementMessage] = useState('');
   const [announcementPinned, setAnnouncementPinned] = useState(false);
@@ -265,7 +269,7 @@ function App() {
   const pendingAction = useRef<(() => Promise<any>) | null>(null);
   const lastReactionAt = useRef(0);
   const latestReactionAt = useRef<number | null>(null);
-  const reactionPopupTimer = useRef<number | null>(null);
+  const announcementPopupsShown = useRef(new Set<string>());
   const latestGameEvent = game?.recent_events?.[game.recent_events.length - 1];
 
   async function leaveSpectating() {
@@ -313,6 +317,21 @@ function App() {
   }, [auth.status]);
 
   useEffect(() => {
+    if (!announcementPopup) return;
+    const timer = window.setTimeout(() => setAnnouncementPopup(null), 5200);
+    return () => window.clearTimeout(timer);
+  }, [announcementPopup]);
+
+  useEffect(() => {
+    if (!downloadMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDownloadMenuOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [downloadMenuOpen]);
+
+  useEffect(() => {
     if (!latestGameEvent?.at) return;
     setAnnouncement(latestGameEvent);
     const timer = window.setTimeout(() => setAnnouncement(null), 5200);
@@ -341,9 +360,13 @@ function App() {
           ? newest.system_event === 'kick' ? 'REMOVED BY HOST' : 'LEFT THE TABLE'
           : emotePopupSymbols[newest.emote];
     setReactionPopup({ key, name: newest.kind === 'report' ? 'MODERATION NOTICE' : name, text: text || 'Reacted' });
-    if (reactionPopupTimer.current !== null) window.clearTimeout(reactionPopupTimer.current);
-    reactionPopupTimer.current = window.setTimeout(() => setReactionPopup(null), 3200);
   }, [room?.recent_emotes, game?.players]);
+
+  useEffect(() => {
+    if (!reactionPopup) return;
+    const timer = window.setTimeout(() => setReactionPopup(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [reactionPopup]);
 
   useEffect(() => {
     let active = true;
@@ -647,6 +670,7 @@ function App() {
       setAnnouncements([]);
       setUnreadAnnouncements(0);
       setAnnouncementPopup(null);
+      announcementPopupsShown.current.clear();
       return;
     }
     let active = true;
@@ -655,7 +679,13 @@ function App() {
       setAnnouncements(data.announcements || []);
       setUnreadAnnouncements(Number(data.unread_count || 0));
       const newestUnread = (data.announcements || []).find((item: any) => !item.read);
-      if (newestUnread) setAnnouncementPopup(newestUnread);
+      if (newestUnread) {
+        const key = String(newestUnread.id ?? newestUnread.created_at ?? newestUnread.title);
+        if (!announcementPopupsShown.current.has(key)) {
+          announcementPopupsShown.current.add(key);
+          setAnnouncementPopup(newestUnread);
+        }
+      }
     }).catch(() => undefined);
     void refreshAnnouncements();
     const interval = window.setInterval(refreshAnnouncements, 30000);
@@ -1191,8 +1221,22 @@ function App() {
             </button>
             <button className="home-icon-button" aria-label="Settings" title="Settings" onClick={() => setScreen('options')}><span className="settings-symbol" aria-hidden="true">⚙</span></button>
             <button className="home-icon-button" aria-label="About" title="About" onClick={() => setScreen('guide')}><span className="about-symbol" aria-hidden="true">ⓘ</span></button>
+            <button className="home-icon-button" aria-label="Download app" title="Download app" onClick={() => setDownloadMenuOpen(true)}><span aria-hidden="true">↓</span></button>
           </nav>
         </header>
+        {downloadMenuOpen && (
+          <div className="download-menu-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDownloadMenuOpen(false); }}>
+            <section className="download-menu" role="dialog" aria-modal="true" aria-labelledby="download-menu-title">
+              <button type="button" className="download-menu-close" aria-label="Close download menu" onClick={() => setDownloadMenuOpen(false)}>×</button>
+              <span className="eyebrow">PLAYADDA FOR ANDROID</span>
+              <h2 id="download-menu-title">GET THE APP</h2>
+              {androidApkUrl
+                ? <a className="gold download-app-link" href={androidApkUrl}>DOWNLOAD ANDROID APK</a>
+                : <p>The APK isn’t hosted yet. Set <code>VITE_ANDROID_APK_URL</code> to a public HTTPS link to the signed APK and rebuild the web app.</p>}
+              <small>Only install APKs from a source you trust.</small>
+            </section>
+          </div>
+        )}
         {authError && <div className="auth-status" role="status">{authError}</div>}
         {homeTab === 'stage' && (
           <section className="home-stage" aria-label="Bluff Royale">
@@ -1316,9 +1360,12 @@ function App() {
         } finally {
           setBusy(false);
         }
-      } else {
+      } else if (gameEntryType === 'teen_patti' || gameEntryType === 'seep') {
         setCode('');
         setAutoQuick(true);
+        setScreen(roomScreen);
+      } else {
+        setAutoQuick(false);
         setScreen(roomScreen);
       }
     };
@@ -1331,14 +1378,18 @@ function App() {
           <span className="eyebrow">CHOOSE YOUR TABLE</span>
           <h2 id="game-entry-title">{meta.title}</h2>
           <p className="game-entry-tag">{meta.tag}</p>
-          <ol className="entry-how" aria-label="How quick match works">
-            <li><b>1</b><span>We search for real players first</span></li>
-            <li><b>2</b><span>Then fill the empty seats so the table never waits</span></li>
-            <li><b>3</b><span>Everyone is equal: no host, no one can remove anyone</span></li>
-          </ol>
+          {gameEntryType === 'drawing_guess'
+            ? <p className="entry-private-note">Create a private room and invite friends to join with its room code. Draw &amp; Guess has no bots or quick matchmaking.</p>
+            : <ol className="entry-how" aria-label="How quick match works">
+                <li><b>1</b><span>We search for real players first</span></li>
+                <li><b>2</b><span>Then fill the empty seats so the table never waits</span></li>
+                <li><b>3</b><span>Everyone is equal: no host, no one can remove anyone</span></li>
+              </ol>}
           <div className="entry-meta"><span>{meta.seats}</span><span>{gameEntryType === 'drawing_guess' ? '60s drawing' : '25s turns'}</span></div>
           <div className="game-entry-actions">
-            <button type="button" className="gold" disabled={busy} onClick={() => void startQuick()}><b>{busy ? 'SEARCHING…' : 'PLAY NOW'}</b><small>Quick match · find a table and start</small></button>
+            {gameEntryType !== 'drawing_guess' && (
+              <button type="button" className="gold" disabled={busy} onClick={() => void startQuick()}><b>{busy ? 'SEARCHING…' : 'PLAY NOW'}</b><small>Quick match · find a table and start</small></button>
+            )}
             <button type="button" className="dark" onClick={() => {
               if (auth.status !== 'signed_in') {
                 setAuthIntent('play');
@@ -1779,7 +1830,6 @@ function App() {
         initialName={name || (auth.status === 'signed_in' ? auth.profile.display_name : '')}
         initialCode={code}
         playSound={playUiSound}
-        autoQuickMatch={autoQuick}
         onExit={() => setScreen('games')}
       />
     );
@@ -2047,7 +2097,8 @@ function App() {
           </div>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
-        <button type="button" className="bl-chat-toggle" aria-expanded={chatOpen} aria-controls="bl-sheet" aria-label={chatUnread ? `Table chat, ${chatUnread} new` : 'Table chat and reactions'} onClick={() => setChatOpen((open) => !open)}>
+        <DraggableChatLauncher storageKey="bl-chat-launcher-y" className="draggable-chat-anchor bl-chat-anchor">
+        <button type="button" data-chat-drag-handle className="bl-chat-toggle" aria-expanded={chatOpen} aria-controls="bl-sheet" aria-label={chatUnread ? `Table chat, ${chatUnread} new` : 'Table chat and reactions'} onClick={() => setChatOpen((open) => !open)}>
           <span aria-hidden="true">💬</span>
           {chatUnread > 0 && <i className="bl-unread" aria-hidden="true">{chatUnread}</i>}
         </button>
@@ -2100,6 +2151,7 @@ function App() {
             </aside>
           </>
         )}
+        </DraggableChatLauncher>
         {flyers.map((flyer) => (
           <span key={flyer.id} className="bl-flyer" aria-hidden="true" style={{ left: flyer.x, top: flyer.y, '--dx': `${flyer.dx}px`, '--dy': `${flyer.dy}px` } as React.CSSProperties}>♠</span>
         ))}

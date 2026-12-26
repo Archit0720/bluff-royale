@@ -1858,6 +1858,7 @@ def test_teen_patti_quick_match_adds_bots_and_runs_the_clock(monkeypatch, tmp_pa
 
     matched = client.post(
         "/teen-patti/rooms/matchmaking/quick",
+        json={"hands": 3},
         headers={"Origin": ORIGIN},
     )
     assert matched.status_code == 200
@@ -1878,7 +1879,7 @@ def test_teen_patti_quick_match_adds_bots_and_runs_the_clock(monkeypatch, tmp_pa
     client.get(f"/teen-patti/rooms/{room_id}")
     state = client.get(f"/teen-patti/rooms/{room_id}/state").json()
     assert state["status"] == "playing"
-    assert state["hands_limit"] in (3, 5, 10)
+    assert state["hands_limit"] == 3
     assert state["turn_limit_seconds"] == 25
     assert 0 < state["turn_seconds_left"] <= 25
     assert 3 <= sum(item["is_bot"] for item in state["players"]) <= 4
@@ -1943,34 +1944,12 @@ def test_seep_quick_match_honors_requested_head_to_head_mode(monkeypatch, tmp_pa
     assert len(state["players"]) == 2
 
 
-def test_drawing_quick_match_bots_guess(monkeypatch, tmp_path):
+def test_drawing_quick_match_is_disabled(monkeypatch, tmp_path):
     client, _ = build_client(tmp_path / "quick-draw.sqlite", monkeypatch)
     sign_in(client, "quick-draw-player", "quick-draw@example.test")
     matched = client.post("/drawing-guess/rooms/matchmaking/quick", headers={"Origin": ORIGIN})
-    assert matched.status_code == 200
-    room_id = matched.json()["game_id"]
-    stored = client.app.state.drawing_manager.store.data[f"drawing-guess:{room_id}"]
-    _open_search_window(stored)
-    client.get(f"/drawing-guess/rooms/{room_id}")
-    state = client.get(f"/drawing-guess/rooms/{room_id}/state").json()
-    assert state["status"] == "choosing"
-    assert state["rounds_total"] >= 3
-    assert state["is_drawer"] is True
-    word = state["word_choices"][0]
-    chosen = client.post(
-        f"/drawing-guess/rooms/{room_id}/choose-word",
-        json={"word": word},
-        headers={"Origin": ORIGIN},
-    )
-    assert chosen.status_code == 200
-    stroke = {"points": [{"x": 0.1, "y": 0.1}, {"x": 0.6, "y": 0.6}], "color": "#112233", "width": 4}
-    for _ in range(3):
-        client.post(f"/drawing-guess/rooms/{room_id}/stroke", json=stroke, headers={"Origin": ORIGIN})
-    for entry in stored.bot_plan:
-        entry["at"] = 0
-    client.get(f"/drawing-guess/rooms/{room_id}/state")
-    state = client.get(f"/drawing-guess/rooms/{room_id}/state").json()
-    assert any(message["type"] in ("guess", "correct", "chat") for message in state["messages"])
+    assert matched.status_code == 409
+    assert "room-only" in matched.json()["detail"]
 
 
 def test_all_games_share_a_25_second_turn_clock():

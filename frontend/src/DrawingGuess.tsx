@@ -919,8 +919,7 @@ export default function DrawingGuess({
           <span className="eyebrow">PLAYADDA · PARTY CANVAS</span>
           <h1>DRAW <b>&amp;</b> GUESS</h1>
           <p>One secret word. One sketch. A whole table of wild guesses.</p>
-          <button type="button" className="gold" disabled={busy} onClick={() => { haptic('confirm'); void run(startQuickMatch, false); }}>QUICK MATCH</button>
-          <div className="dg-or">OR PLAY WITH FRIENDS</div>
+          <div className="dg-or">PRIVATE ROOMS · PLAY WITH FRIENDS</div>
           <label>PLAYER NAME<input value={name} maxLength={30} autoComplete="nickname" onChange={(event) => setName(event.target.value)} placeholder="Your artist name" /></label>
           <button type="button" className="dark" disabled={!name.trim() || busy} onClick={() => void run(createRoom, false)}>CREATE A ROOM</button>
           <label>ROOM CODE<input className="code" value={code} maxLength={5} autoCapitalize="characters" autoComplete="off" onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="ABCDE" /></label>

@@ -3,6 +3,7 @@ import { api, ApiError } from './api';
 import type { UiSound } from './royale-audio';
 import { haptic, type HapticName } from './haptics';
 import RoomInvitePanel from './RoomInvitePanel';
+import DraggableChatLauncher from './DraggableChatLauncher';
 import SpectatorList from './SpectatorList';
 import PlayerActionMenu from './PlayerActionMenu';
 import QuickMatchLobby from './QuickMatchLobby';
@@ -1151,8 +1152,8 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
         </div>
       </details>
       {!wide && (
-        <aside className="seep-chat-float">
-          <button type="button" className="seep-chat-float-btn" aria-expanded={chatOpen} aria-controls="seep-chat-popup" aria-label={`${chatOpen ? 'Close' : 'Open'} table talk${unread ? `, ${unread} new` : ''}`} onClick={() => { hap('tap'); setChatOpen((open) => !open); }}>
+        <DraggableChatLauncher storageKey="seep-chat-launcher-y" className="draggable-chat-anchor seep-chat-float">
+          <button type="button" data-chat-drag-handle className="seep-chat-float-btn" aria-expanded={chatOpen} aria-controls="seep-chat-popup" aria-label={`${chatOpen ? 'Close' : 'Open'} table talk${unread ? `, ${unread} new` : ''}`} onClick={() => { hap('tap'); setChatOpen((open) => !open); }}>
             <span aria-hidden="true">💬</span>{unread > 0 && <i aria-hidden="true">{unread > 9 ? '9+' : unread}</i>}
           </button>
           {chatOpen && (
@@ -1161,7 +1162,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
               {chatContent}
             </section>
           )}
-        </aside>
+        </DraggableChatLauncher>
       )}
       {confirmLeave && (
         <Sheet title="LEAVE THE TABLE?" className="seep-confirm-sheet" onClose={() => setConfirmLeave(false)}>

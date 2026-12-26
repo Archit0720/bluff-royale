@@ -99,14 +99,15 @@ main.game.bl-game>.hud{flex:0 0 auto;margin-top:0}
 .game.bl-game .bl-actions .playbtn{flex:1.4 1 0}
 .game.bl-game .bl-actions button:disabled{cursor:not-allowed}
 .game.bl-game .bl-actions .bluff:not(:disabled){box-shadow:0 0 18px #ae352f88}
-.game.bl-game>.bl-chat-toggle{position:fixed;top:50%;left:max(8px,env(safe-area-inset-left));z-index:46;display:grid;place-items:center;width:48px;height:52px;padding:0;border:1px solid #8e773e;border-radius:0 12px 12px 0;background:#13261bf2;color:#fff;font-size:1.25rem;transform:translateY(-50%);cursor:pointer}
+.draggable-chat-anchor{position:fixed;top:50%;left:max(8px,env(safe-area-inset-left));z-index:90;transform:translateY(-50%);touch-action:none}
+.game.bl-game .bl-chat-toggle{position:relative;display:grid;place-items:center;width:48px;height:52px;padding:0;border:1px solid #8e773e;border-radius:0 12px 12px 0;background:#13261bf2;color:#fff;font-size:1.25rem;cursor:grab}
 .bl-unread{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#bd3d37;color:#fff;font:800 .68rem/20px Inter,Arial,sans-serif;text-align:center;font-style:normal}
 .motion .bl-unread{animation:bl-pop .35s cubic-bezier(.2,1.5,.4,1)}
 @media(max-width:380px){.game.bl-game .bl-actions{gap:5px}.game.bl-game .bl-actions button{padding-inline:4px}}
 
 /* ---------- Chat / reactions popup ---------- */
 .bl-sheet{
-  position:fixed;z-index:45;top:50%;bottom:auto;left:max(62px,calc(env(safe-area-inset-left) + 58px));right:auto;
+  position:absolute;z-index:45;top:50%;bottom:auto;left:calc(100% + 10px);right:auto;
   display:grid;gap:8px;width:min(340px,calc(100vw - 74px));
   max-height:min(76vh,620px);max-height:min(76dvh,620px);overflow-y:auto;overscroll-behavior:contain;
   padding:10px;

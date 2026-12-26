@@ -80,6 +80,12 @@ def bluff_decide(game, player, skill: str, rng: random.Random):
         lie = bluff_challenge_probability(game, player)
         claimant = game.get_player(game.last_play.player_id)
         threshold = {"cautious": 0.6, "balanced": 0.5, "bold": 0.42, "calculated": 0.5}[skill]
+        recent_challenges = [
+            event for event in reversed(game.event_log)
+            if event.get("type") == "challenge"
+        ][:2]
+        if any(event.get("challenger_id") == player.id for event in recent_challenges):
+            threshold += 0.2
         if claimant.card_count == 0:
             threshold -= 0.2  # their final play decides the match
         elif claimant.card_count <= 2:

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { SocialLogin } from '@capgo/capacitor-social-login';
 import { ApiError, api } from './api';
 
 type GoogleCredentialResponse = { credential: string };
@@ -38,6 +40,32 @@ export default function GoogleSignIn({
   const [attempt, setAttempt] = useState(0);
   const [ready, setReady] = useState(false);
   handlers.current = { onSigningIn, onSignedIn, onError };
+  const native = Capacitor.isNativePlatform();
+
+  async function signInNative() {
+    if (activeLogin.current) return;
+    activeLogin.current = true;
+    handlers.current.onSigningIn();
+    try {
+      const { nonce } = await api.nonce();
+      const response = await SocialLogin.login({
+        provider: 'google',
+        options: { nonce },
+      });
+      if (response.result.responseType !== 'online') {
+        throw new Error('Google did not return an ID token. Please try again.');
+      }
+      const credential = response.result.idToken;
+      if (!credential) throw new Error('Google did not return an ID token. Please try again.');
+      await api.login(credential, nonce);
+      handlers.current.onSignedIn(await api.me());
+    } catch (error) {
+      activeLogin.current = false;
+      const text = error instanceof Error ? error.message : 'Google sign-in failed.';
+      setMessage(text);
+      handlers.current.onError(text, error instanceof ApiError && error.status === 401);
+    }
+  }
 
   useEffect(() => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -45,6 +73,28 @@ export default function GoogleSignIn({
       setReady(false);
       setMessage('Google sign-in is not configured. Add VITE_GOOGLE_CLIENT_ID to frontend/.env and rebuild the app.');
       return;
+    }
+
+    if (native) {
+      let cancelled = false;
+      setReady(false);
+      SocialLogin.initialize({
+        google: {
+          webClientId: clientId,
+          skipAuthOnlyAuthorizationAfterSignIn: true,
+        },
+      }).then(() => {
+        if (!cancelled) {
+          setReady(true);
+          setMessage('');
+        }
+      }).catch((error: unknown) => {
+        if (cancelled) return;
+        const text = error instanceof Error ? error.message : 'Unable to start Google sign-in.';
+        setMessage(text);
+        handlers.current.onError(text, false);
+      });
+      return () => { cancelled = true; };
     }
 
     let cancelled = false;
@@ -113,12 +163,20 @@ export default function GoogleSignIn({
       if (interval !== undefined) window.clearInterval(interval);
       if (timeout !== undefined) window.clearTimeout(timeout);
     };
-  }, [attempt]);
+  }, [attempt, native]);
 
   return (
     <div className="google-signin">
-      <div ref={button} className={ready ? 'google-native-button' : 'google-native-button is-hidden'} />
-      {!ready && import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+      {native
+        ? import.meta.env.VITE_GOOGLE_CLIENT_ID && <button
+            className="google-signin-button"
+            onClick={() => ready ? void signInNative() : setAttempt((value) => value + 1)}
+          >
+            <b aria-hidden="true">G</b>
+            <span>{ready ? 'CONTINUE WITH GOOGLE' : 'RETRY GOOGLE SIGN-IN'}</span>
+          </button>
+        : <div ref={button} className={ready ? 'google-native-button' : 'google-native-button is-hidden'} />}
+      {!native && !ready && import.meta.env.VITE_GOOGLE_CLIENT_ID && (
         <button className="google-signin-button" onClick={() => {
           setMessage('');
           setAttempt((value) => value + 1);

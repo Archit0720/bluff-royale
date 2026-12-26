@@ -148,7 +148,8 @@ export const api = {
     post(`/teen-patti/rooms/${gameId}/start`, { hands }),
   teenPattiNextHand: (gameId: string) =>
     post(`/teen-patti/rooms/${gameId}/next-hand`, {}),
-  teenPattiQuickMatch: () => post('/teen-patti/rooms/matchmaking/quick', {}),
+  teenPattiQuickMatch: (hands: 3 | 5 | 10) =>
+    post('/teen-patti/rooms/matchmaking/quick', { hands }),
   teenPattiLeaveLobby: (gameId: string) => post(`/teen-patti/rooms/${gameId}/leave`, {}),
   teenPattiRematch: (gameId: string, hands: 3 | 5 | 10) =>
     post(`/teen-patti/rooms/${gameId}/rematch`, { hands }),

@@ -133,8 +133,9 @@ class TeenPattiGame:
     def start(self, seed=None):
         if not 2 <= len(self.players) <= MAX_PLAYERS:
             raise ValueError("Teen Patti requires 2 to 8 players.")
-        if any(player.coins < ANTE for player in self.players):
-            raise ValueError("Every player needs at least 1 coin to start a hand.")
+        eligible = [player for player in self.players if player.coins >= ANTE]
+        if len(eligible) < 2:
+            raise ValueError("At least 2 players need 1 coin to start a hand.")
         self.pot = 0
         self.current_stake = INITIAL_STAKE
         self.winner_id = None
@@ -145,22 +146,37 @@ class TeenPattiGame:
         deck = [Card(rank, suit) for suit in Suit for rank in Rank]
         rng = random.Random(seed) if seed is not None else random
         rng.shuffle(deck)
-        for index, player in enumerate(self.players):
+        for player in self.players:
             player.seen = False
-            player.folded = False
+            player.folded = player.coins < ANTE
+            player.eliminated = player.folded
             player.blind_plays = 0
             player.show_declines = 0
             player.cards = ()
             player.contributed = 0
             player.payout = 0
+        for index, player in enumerate(eligible):
             player.cards = tuple(deck[index * 3:index * 3 + 3])
             self._contribute(player, ANTE)
-        self.pot = ANTE * len(self.players)
+        self.pot = ANTE * len(eligible)
         self.status = "playing"
-        self.current_player_index = rng.randrange(len(self.players))
+        self.current_player_index = self.players.index(rng.choice(eligible))
         self._record(
             {"type": "start", "player_id": self.current_player.id, "boot": ANTE}
         )
+        current = self.current_player
+        if current.coins < self._call_amount(current):
+            current.folded = True
+            self._record(
+                {
+                    "type": "auto_fold",
+                    "player_id": current.id,
+                    "reason": "insufficient_coins",
+                }
+            )
+            self._settle_if_one_remains()
+            if self.status == "playing":
+                self._advance()
 
     def act(self, player_id, action):
         if self.status != "playing":
@@ -404,9 +420,24 @@ class TeenPattiGame:
             return
         for offset in range(1, len(self.players) + 1):
             index = (self.current_player_index + offset) % len(self.players)
-            if self.players[index].active:
-                self.current_player_index = index
-                return
+            player = self.players[index]
+            if not player.active:
+                continue
+            if player.coins < self._call_amount(player):
+                player.folded = True
+                self._record(
+                    {
+                        "type": "auto_fold",
+                        "player_id": player.id,
+                        "reason": "insufficient_coins",
+                    }
+                )
+                self._settle_if_one_remains()
+                if self.status != "playing":
+                    return
+                continue
+            self.current_player_index = index
+            return
 
     def _settle_if_one_remains(self):
         active = self.active_players
@@ -507,6 +538,7 @@ class TeenPattiGame:
                     "coins": item.coins,
                     "seen": item.seen,
                     "folded": item.folded,
+                    "eliminated": item.eliminated,
                     "blind_plays": item.blind_plays,
                     "show_declines_left": (
                         MAX_SHOW_DECLINES - item.show_declines
