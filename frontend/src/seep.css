@@ -249,7 +249,15 @@
   text-align: center;
 }
 .seep-score-team.seep-score-leading { border-color: #9d8245; background: #211d12; }
-.seep-score-team.seep-score-mine small { color: #7fe0a6; }
+.seep-score-team.seep-score-mine small { color: #86bcff; }
+.seep-score-team.seep-side-own,
+.seep-round-scores .seep-side-own { border-color: #4a91e8; background: linear-gradient(145deg, #102848, #081624); }
+.seep-score-team.seep-side-opponent,
+.seep-round-scores .seep-side-opponent { border-color: #c84b54; background: linear-gradient(145deg, #3a151b, #1a0b0e); }
+.seep-score-team.seep-side-blue,
+.seep-round-scores .seep-side-blue { border-color: #4a91e8; }
+.seep-score-team.seep-side-red,
+.seep-round-scores .seep-side-red { border-color: #c84b54; }
 .seep-score-team small, .seep-deal-count small, .seep-round-scores small { color: #b0a47c; font-size: 10px; font-weight: 900; letter-spacing: .12em; }
 .seep-score-team b, .seep-deal-count b { color: var(--seep-gold-soft); font: 900 clamp(22px, 6vw, 28px) Georgia, serif; font-variant-numeric: tabular-nums; }
 .seep-score-team span, .seep-deal-count span { max-width: 100%; overflow: hidden; color: #b4beb3; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
@@ -386,6 +394,12 @@
 }
 .seep-team-two .seep-avatar img, .seep-team-two .seep-avatar em { border-color: #d98aa0; }
 .seep-team-one .seep-avatar img, .seep-team-one .seep-avatar em { border-color: #7fb0ff; }
+.seep-side-own .seep-avatar img, .seep-side-own .seep-avatar em { border-color: #68aaff; box-shadow: 0 0 0 2px #2874d866; }
+.seep-side-opponent .seep-avatar img, .seep-side-opponent .seep-avatar em { border-color: #ff6f77; box-shadow: 0 0 0 2px #c3323b66; }
+.seep-side-blue .seep-avatar img, .seep-side-blue .seep-avatar em { border-color: #68aaff; }
+.seep-side-red .seep-avatar img, .seep-side-red .seep-avatar em { border-color: #ff6f77; }
+.seep-side-own .seep-seat-info small { color: #86bcff; }
+.seep-side-opponent .seep-seat-info small { color: #ff9298; }
 
 .seep-seat-info { display: grid; justify-items: center; gap: 1px; min-width: 0; max-width: 100%; }
 .seep-seat-info b { max-width: min(100%, 120px); overflow: hidden; color: #eef0e2; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -480,6 +494,9 @@
 }
 .seep-floor-item.seep-house.seep-house-team-0 { --roof: #3b72bd; --roof-dark: #244a80; --accent: #6aa7ff; }
 .seep-floor-item.seep-house.seep-house-team-1 { --roof: #c2485f; --roof-dark: #86293b; --accent: #ff8aa0; }
+.seep-floor-item.seep-house.seep-house-own,
+.seep-floor-item.seep-house.seep-house-blue { --roof: #3b72bd; --roof-dark: #244a80; --accent: #6aa7ff; }
+.seep-floor-item.seep-house.seep-house-opponent { --roof: #c2485f; --roof-dark: #86293b; --accent: #ff8aa0; }
 .seep-floor-item.seep-house::before {
   content: '';
   position: absolute;
@@ -1050,10 +1067,12 @@
     display: flex;
     flex-direction: column;
     width: 100%;
-    height: 100vh;
-    height: 100dvh;
-    min-height: 0;
-    overflow: hidden;
+    min-height: 100vh;
+    min-height: 100dvh;
+    height: auto;
+    max-width: 100vw;
+    overflow-x: clip;
+    overflow-y: auto;
   }
 
   .seep-table-page > .seep-header { flex: 0 0 auto; }
@@ -1069,7 +1088,7 @@
     width: 100%;
     min-height: 0;
     padding: 0 6px max(4px, env(safe-area-inset-bottom));
-    overflow: hidden;
+    overflow: visible;
   }
   .seep-table-page .seep-play-area {
     position: relative;
@@ -1082,18 +1101,20 @@
     border: 0;
     background: transparent;
     box-shadow: none;
-    overflow: hidden;
+    overflow: visible;
   }
   .seep-table-page .seep-play-area::before {
     content: '';
     position: absolute;
     z-index: -1;
     inset: 42px -2px 78px;
-    border: 10px solid #49311b;
+    border: 9px solid #392514;
     border-radius: 50%;
-    outline: 1px solid #d2ad57;
-    background: radial-gradient(ellipse at 50% 43%, #1d7048, #0b3927 74%);
-    box-shadow: inset 0 0 45px #0009, 0 10px 24px #0009;
+    outline: 1px solid #e3c56d;
+    background:
+      radial-gradient(ellipse at 50% 38%, #248154 0, #16583a 48%, #0b3423 78%),
+      #0b3423;
+    box-shadow: inset 0 0 0 2px #e3b94f55, inset 0 0 45px #0009, 0 12px 28px #000b;
     pointer-events: none;
   }
   .seep-table-page .seep-arena { z-index: 1; }
@@ -1102,8 +1123,9 @@
   .seep-table-page .seep-timer span { line-height: 19px; }
   .seep-table-page .seep-last-move { flex: 0 0 auto; margin: 2px 0 4px; padding: 5px 8px; }
   .seep-table-page .seep-arena {
-    flex: 1 1 0;
-    min-height: 0;
+    flex: 1 0 auto;
+    min-height: 180px;
+    grid-template-columns: minmax(50px, .7fr) minmax(0, 2fr) minmax(50px, .7fr);
     grid-template-rows: auto minmax(110px, 1fr) auto;
     margin: 2px 0;
     gap: 3px;
@@ -1152,6 +1174,8 @@
     font-size: 19px;
     box-shadow: 0 4px 15px #0009;
     pointer-events: auto;
+    touch-action: none;
+    cursor: grab;
   }
   .seep-chat-float-btn i {
     position: absolute;
@@ -1247,6 +1271,7 @@
 
   .seep-table-page .seep-table-layout { padding-right: 3px; padding-left: 3px; }
   .seep-table-page .seep-play-area { padding-right: 1px; padding-left: 1px; }
+  .seep-table-page .seep-arena:not([data-seats='2']) { grid-template-columns: minmax(44px, .65fr) minmax(0, 2fr) minmax(44px, .65fr); }
 
   .seep-table-page .seep-status-line {
     min-width: 0;

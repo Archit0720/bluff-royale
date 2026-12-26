@@ -63,7 +63,7 @@
 .tpv-room { text-align: right; overflow-wrap: anywhere; font-weight: 800; letter-spacing: .1em; }
 .tpv-header-scores { display: none; }
 .tpv-chat-float { position: fixed; z-index: 50; top: 50%; left: max(8px, env(safe-area-inset-left)); display: block; transform: translateY(-50%); pointer-events: none; }
-.tpv-chat-launcher { display: grid; place-items: center; width: 48px; height: 52px; min-height: 44px; border: 1px solid #c9a84f; border-radius: 0 12px 12px 0; background: #09170fee; color: #f1d77d; font-size: 20px; box-shadow: 0 4px 15px #0009; pointer-events: auto; }
+.tpv-chat-launcher { display: grid; place-items: center; width: 48px; height: 52px; min-height: 44px; border: 1px solid #c9a84f; border-radius: 0 12px 12px 0; background: #09170fee; color: #f1d77d; font-size: 20px; box-shadow: 0 4px 15px #0009; pointer-events: auto; touch-action: none; cursor: grab; }
 .tpv-chat-popover { position: absolute; top: 50%; left: 54px; display: grid; gap: 8px; width: min(340px, calc(100vw - 76px)); max-height: min(70vh, 560px); max-height: min(70dvh, 560px); padding: 10px; overflow-y: auto; border: 1px solid #796538; border-radius: 12px; background: radial-gradient(ellipse at 50% 0, #315c38, #07120c 82%); box-shadow: 0 12px 34px #000c; transform: translateY(-50%); pointer-events: auto; }
 .tpv-chat-popover > header { display: flex; align-items: center; justify-content: space-between; color: var(--tp-gold); font-size: 11px; letter-spacing: .1em; }
 .tpv-chat-popover > header button { width: 36px; min-height: 36px; border: 1px solid #3d5547; border-radius: 8px; background: #13261b; color: var(--tp-cream); font-size: 21px; }
@@ -872,7 +872,7 @@
   .tpv-popup { top: 4px; }
   .tpv-header-scores { display: grid; place-items: center; min-width: 40px; min-height: 40px; padding: 4px; border: 1px solid #5a4c2a; border-radius: 8px; background: #0b160f; color: #e8dcb4; font-size: 17px; }
   .tpv-chat-float { position: fixed; z-index: 50; top: 50%; left: max(6px, env(safe-area-inset-left)); display: block; transform: translateY(-50%); pointer-events: none; }
-  .tpv-chat-launcher { display: grid; place-items: center; width: 44px; height: 48px; min-height: 44px; border: 1px solid #c9a84f; border-radius: 0 12px 12px 0; background: #09170fee; color: #f1d77d; font-size: 19px; box-shadow: 0 4px 15px #0009; pointer-events: auto; }
+  .tpv-chat-launcher { display: grid; place-items: center; width: 44px; height: 48px; min-height: 44px; border: 1px solid #c9a84f; border-radius: 0 12px 12px 0; background: #09170fee; color: #f1d77d; font-size: 19px; box-shadow: 0 4px 15px #0009; pointer-events: auto; touch-action: none; cursor: grab; }
   .tpv-chat-popover { position: absolute; top: 50%; left: 50px; display: grid; gap: 6px; width: min(320px, calc(100vw - 66px)); max-height: min(70vh, 520px); max-height: min(70dvh, 520px); padding: 8px; overflow-y: auto; border: 1px solid #796538; border-radius: 12px; background: radial-gradient(ellipse at 50% 0, #315c38, #07120c 82%); box-shadow: 0 12px 34px #000c; transform: translateY(-50%); pointer-events: auto; }
   .tpv-chat-popover > header { display: flex; align-items: center; justify-content: space-between; color: var(--tp-gold); font-size: 11px; letter-spacing: .1em; }
   .tpv-chat-popover > header button { width: 34px; min-height: 34px; border: 1px solid #3d5547; border-radius: 8px; background: #13261b; color: var(--tp-cream); font-size: 21px; }

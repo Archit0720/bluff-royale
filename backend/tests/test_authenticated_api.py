@@ -1628,6 +1628,8 @@ def test_seep_room_modes_spectating_bidding_and_chat(monkeypatch, tmp_path):
         0: ["KS", "8S"],
         1: ["10S", "10D", "4S"],
     }
+    game.deal_stage = 2
+    game.pending_deck = []
     winner_user_id = room.seat_users[winner.id]
     completed = asyncio.run(
         host.app.state.seep_manager.act(

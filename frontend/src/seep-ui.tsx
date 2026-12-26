@@ -115,13 +115,17 @@ const RING = 2 * Math.PI * 20;
 
 /** A seat: avatar button (opens the profile menu) with a live clock ring and thinking dots. */
 export function Seat({
-  player, pos, isSelf, gameId, active, frac, urgent, motion,
+  player, pos, isSelf, ownTeam, gameId, active, frac, urgent, motion,
 }: {
   player: any; pos: Pos; isSelf: boolean; gameId: string; active: boolean; frac: number; urgent: boolean; motion: boolean;
+  ownTeam?: number;
 }) {
   const style = { '--frac': frac } as CSSProperties;
+  const side = ownTeam == null
+    ? `seep-side-${player.team === 0 ? 'blue' : 'red'}`
+    : player.team === ownTeam ? 'seep-side-own' : 'seep-side-opponent';
   return (
-    <div className={`seep-seat seep-seat-${pos} seep-team-${player.team === 0 ? 'one' : 'two'}${active ? ' seep-seat-active' : ''}${urgent ? ' seep-seat-urgent' : ''}${isSelf ? ' seep-seat-self' : ''}`} style={style}>
+    <div className={`seep-seat seep-seat-${pos} seep-team-${player.team === 0 ? 'one' : 'two'} ${side}${active ? ' seep-seat-active' : ''}${urgent ? ' seep-seat-urgent' : ''}${isSelf ? ' seep-seat-self' : ''}`} style={style}>
       <PlayerActionMenu player={player} gameType="seep" roomCode={gameId} isSelf={isSelf} isBot={player.is_bot} picture={player.picture} className="seep-seat-menu">
         <span className="seep-avatar">
           <svg viewBox="0 0 48 48" aria-hidden="true">

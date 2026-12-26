@@ -201,3 +201,103 @@ body:has(.home-v2)::before, body:has(.home-v2)::after { content: none !important
 .settings-slider label { grid-row: 1; grid-column: 1; }
 .settings-slider output { grid-row: 1; grid-column: 2; }
 .settings-slider input[type="range"] { grid-row: 2; }
+
+/* Rules and history are bounded scroll panels instead of competing with the home grid. */
+.menu.home-v2.home-panel-open {
+  display: block;
+  min-height: 100dvh;
+}
+.menu.home-v2.home-panel-open .home-tabs {
+  z-index: 45;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(440px, calc(100vw - 24px));
+}
+.menu.home-v2.home-panel-open .home-rules,
+.menu.home-v2.home-panel-open .home-history {
+  position: fixed;
+  z-index: 25;
+  top: max(100px, calc(env(safe-area-inset-top) + 88px));
+  bottom: max(88px, calc(env(safe-area-inset-bottom) + 78px));
+  left: 50%;
+  display: grid;
+  align-content: start;
+  width: min(850px, calc(100vw - 40px));
+  max-height: none;
+  margin: 0;
+  padding: clamp(12px, 2.4vw, 22px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #d5b75e55;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #0d2117f5, #07100cf5);
+  box-shadow: 0 20px 60px #000b, inset 0 1px 0 #ffffff12;
+  transform: translateX(-50%);
+  animation: home-panel-in .24s ease-out both;
+}
+@keyframes home-panel-in { from { opacity: 0; } to { opacity: 1; } }
+.menu.home-v2.home-panel-open .home-history { grid-template-columns: minmax(0, 1fr); }
+.home-panel-heading { display: grid; gap: 4px; padding: 4px 2px 8px; }
+.home-panel-heading h2 { margin: 0; color: #f6dc8b; font: 900 clamp(22px, 5vw, 32px) Georgia, serif; }
+.menu.home-v2.home-panel-open .home-history-card {
+  grid-template-columns: 42px minmax(0, 1fr);
+  min-width: 0;
+  gap: 8px 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #11271b, #0a1510);
+}
+.menu.home-v2.home-panel-open .home-history-card > div:nth-child(2) { min-width: 0; }
+.menu.home-v2.home-panel-open .home-history-card > div:nth-child(2) b { color: #f4ecd7; font-size: 12px; }
+.menu.home-v2.home-panel-open .home-history-standing {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+}
+.menu.home-v2.home-panel-open .home-history-standing span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.menu.home-v2.home-panel-open .home-rules article {
+  grid-template-columns: 40px minmax(0, 1fr);
+  min-width: 0;
+  gap: 10px;
+  padding: 11px;
+  border-radius: 12px;
+}
+.menu.home-v2.home-panel-open .home-rules article i { width: 38px; height: 38px; font-size: 20px; }
+.menu.home-v2.home-panel-open .home-rules p { overflow-wrap: anywhere; }
+.menu.home-v2.home-panel-open .home-rules > button { justify-self: stretch; min-height: 46px; }
+.home-download-button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.history-page { width: 100%; overflow-x: clip; }
+.history-page-content { width: min(920px, 100%) !important; }
+.history-page-content > .eyebrow { display: block; margin-top: 6px; }
+.history-list { display: grid; gap: 10px; }
+.history-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: clamp(12px, 3vw, 18px);
+  border: 1px solid #405847;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #10271b, #09130e);
+  box-shadow: 0 10px 24px #0005;
+}
+.history-card > header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+.history-card > header b { color: #f6dc8b; line-height: 1.4; overflow-wrap: anywhere; }
+.history-card time { color: #9eac9f; font-size: 11px; text-align: right; }
+.history-card ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.history-card li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px; border: 1px solid #ffffff12; border-radius: 8px; background: #ffffff08; }
+.history-card li b { color: #e3b94f; font-size: 11px; }
+.history-card li span { min-width: 0; overflow-wrap: anywhere; color: #d7e0d9; font-size: 12px; }
+.history-card .history-coins { color: #b9c7bd; line-height: 1.5; }
+
+@media (max-width: 540px) {
+  .menu.home-v2.home-panel-open .home-rules,
+  .menu.home-v2.home-panel-open .home-history {
+    top: max(190px, calc(env(safe-area-inset-top) + 180px));
+    bottom: max(82px, calc(env(safe-area-inset-bottom) + 72px));
+    width: calc(100vw - 20px);
+    padding: 10px;
+    border-radius: 14px;
+  }
+  .menu.home-v2.home-panel-open .home-tabs { bottom: max(8px, env(safe-area-inset-bottom)); }
+  .history-card > header { grid-template-columns: minmax(0, 1fr); }
+  .history-card time { text-align: left; }
+}

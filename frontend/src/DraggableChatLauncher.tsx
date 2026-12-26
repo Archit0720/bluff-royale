@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
 export default function DraggableChatLauncher({
   storageKey,
@@ -18,12 +18,19 @@ export default function DraggableChatLauncher({
     }
   });
   const drag = useRef<{ pointerId: number; offset: number; origin: number; moved: boolean } | null>(null);
-  const suppressClickUntil = useRef(0);
+  const suppressClick = useRef(false);
+  const clickReset = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (clickReset.current !== null) window.clearTimeout(clickReset.current);
+  }, []);
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     const target = event.target;
     if (!(target instanceof Element) || !target.closest('[data-chat-drag-handle]')) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (clickReset.current !== null) window.clearTimeout(clickReset.current);
+    suppressClick.current = false;
     const rect = event.currentTarget.getBoundingClientRect();
     drag.current = {
       pointerId: event.pointerId,
@@ -31,7 +38,8 @@ export default function DraggableChatLauncher({
       origin: event.clientY,
       moved: false,
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    const handle = target.closest<HTMLElement>('[data-chat-drag-handle]');
+    if (handle?.setPointerCapture) handle.setPointerCapture(event.pointerId);
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -47,7 +55,13 @@ export default function DraggableChatLauncher({
     const active = drag.current;
     if (!active || active.pointerId !== event.pointerId) return;
     drag.current = null;
-    suppressClickUntil.current = active.moved ? Date.now() + 500 : 0;
+    suppressClick.current = active.moved;
+    if (active.moved) {
+      clickReset.current = window.setTimeout(() => {
+        suppressClick.current = false;
+        clickReset.current = null;
+      }, 250);
+    }
     if (active.moved) {
       const position = Math.min(0.95, Math.max(0.05, (event.clientY - active.offset) / window.innerHeight));
       setVerticalPosition(position);
@@ -68,8 +82,10 @@ export default function DraggableChatLauncher({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onClickCapture={(event) => {
-        if (Date.now() > suppressClickUntil.current) return;
-        suppressClickUntil.current = 0;
+        if (!suppressClick.current) return;
+        suppressClick.current = false;
+        if (clickReset.current !== null) window.clearTimeout(clickReset.current);
+        clickReset.current = null;
         event.preventDefault();
         event.stopPropagation();
       }}

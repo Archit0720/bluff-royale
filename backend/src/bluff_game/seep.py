@@ -48,6 +48,7 @@ class SeepGame:
     bid_value: int | None = None
     pending_deck: list[str] = field(default_factory=list)
     deck_cursor: int = 0
+    deal_stage: int = 0
     last_capturing_team: int | None = None
     sweeps: list[dict] = field(default_factory=list)
     hand_number: int = 0
@@ -89,6 +90,8 @@ class SeepGame:
             self.dealer_selection_started_at = (
                 self.event_log[-1]["at"] if self.event_log else time.time()
             )
+        if "deal_stage" not in state:
+            self.deal_stage = 2
         if self.status == "finished":
             self.status = "baazi_complete"
             loser_team = 1 - self.winner_team
@@ -178,6 +181,7 @@ class SeepGame:
         self.plays_this_deal = 0
         self.pending_deck = deck
         self.deck_cursor = 8
+        self.deal_stage = 0
         for player in self.players:
             player.cards = []
             player.captured = []
@@ -370,15 +374,32 @@ class SeepGame:
                 count = 8 if player.id == self.players[self.bidder_index].id else 12
                 player.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + count])
                 self.deck_cursor += count
+            self.pending_deck = []
+            self.deal_stage = 2
         else:
             bidder = self.players[self.bidder_index]
             other = self.players[(self.bidder_index + 1) % 2]
-            for _ in range(2):
-                bidder.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 10])
-                self.deck_cursor += 10
-                other.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 12])
-                self.deck_cursor += 12
+            bidder.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 8])
+            self.deck_cursor += 8
+            other.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 12])
+            self.deck_cursor += 12
+            self.pending_deck = self.pending_deck[self.deck_cursor:]
+            self.deck_cursor = 0
+            self.deal_stage = 1
+
+    def _deal_next_1v1_packet(self):
+        if self.mode != "1v1" or self.deal_stage != 1:
+            return False
+        bidder = self.players[self.bidder_index]
+        other = self.players[(self.bidder_index + 1) % 2]
+        bidder.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 12])
+        self.deck_cursor += 12
+        other.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 12])
+        self.deck_cursor += 12
         self.pending_deck = []
+        self.deal_stage = 2
+        self._record("cards_dealt", packet=2)
+        return True
 
     def _selected_floor(self, floor_ids):
         if not floor_ids:
@@ -647,9 +668,6 @@ class SeepGame:
         return False
 
     def _advance_turn(self):
-        if not any(player.cards for player in self.players):
-            self._finish_deal()
-            return
         self.current_player_index = (self.current_player_index + 1) % len(self.players)
         self._advance_if_empty()
 
@@ -659,6 +677,8 @@ class SeepGame:
             if self.players[index].cards:
                 self.current_player_index = index
                 return
+        if self._deal_next_1v1_packet():
+            return
         self._finish_deal()
 
     def _finish_deal(self):
@@ -690,6 +710,7 @@ class SeepGame:
                 "reason": "khoti" if khoti else "100-point lead",
                 "team_scores": dict(self.team_scores),
                 "hand_number": self.hand_number,
+                "deal_stage": self.deal_stage,
             }
             self.baazi_history.append({
                 "baazi_number": self.baazi_number,
@@ -832,6 +853,15 @@ class SeepGame:
                 "cemented": house["cemented"],
                 "group_count": len(
                     house.get("groups", [house["cards"]])
+                ),
+                "owner_team": next(
+                    (
+                        self._team(index)
+                        for owner_id in owner_ids
+                        for index, owner in enumerate(self.players)
+                        if owner.id == owner_id
+                    ),
+                    None,
                 ),
                 "own_house": bool(player and player.id in owner_ids),
                 "partner_owned": partner_owned,

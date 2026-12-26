@@ -1,6 +1,6 @@
 /** Pure Seep helpers shared by the table UI (suggestions, legality, scoring). */
 
-export type FloorItem = { id: string; kind: 'card' | 'house'; card?: string; value: number; cards?: string[]; group_count?: number; own_house?: boolean; partner_owned?: boolean; cemented?: boolean };
+export type FloorItem = { id: string; kind: 'card' | 'house'; card?: string; value: number; cards?: string[]; group_count?: number; owner_team?: number | null; own_house?: boolean; partner_owned?: boolean; cemented?: boolean };
 export type SeepMove = { action: 'capture' | 'build' | 'break' | 'throw'; floorIds: string[]; houseValue?: number; seep?: boolean };
 export type SeepMoves = { capture?: SeepMove; builds: SeepMove[]; break?: SeepMove; throw?: SeepMove; preferred?: SeepMove };
 

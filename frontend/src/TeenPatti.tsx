@@ -30,12 +30,12 @@ const emotes = [
   ['bluff', '🤥'], ['cool', '😎'], ['fire', '🔥'], ['crown', '👑'],
 ];
 const tableTalk = [
-  ['arre_bhai', 'Dimaag laga dost, confidence ko petrol pump pe chhod ke aaya kya?'],
-  ['kya_scene', 'Kya scene hai? Love day ki planning ya next card ki guarantee?'],
-  ['filmi_bluff', 'Aise bluff mat maro, plot bhi confused ho gaya.'],
-  ['chai_break', 'Chai garam hai, lekin tera haal bilkul thanda.'],
-  ['seedha_bol', 'Seedha bol dost, cards ne already de di hai secret.'],
-  ['wah_ustad', 'Bhai, calculator bhi keh raha hai: yeh calculation suspicious hai.'],
+  ['arre_bhai', 'Chaal dekh ke lagta hai haath strong hai… ya bas confidence?'],
+  ['kya_scene', 'Blind chal rahe ho ya cards ne sach mein saath diya?'],
+  ['filmi_bluff', 'Show ka naam sunte hi itna sochna kyun, boss?'],
+  ['chai_break', 'Stake badh gaya; ab fold karoge ya call?'],
+  ['seedha_bol', 'Teen patti mein seedha batao: chaal, show, ya fold?'],
+  ['wah_ustad', 'Kya trail hai ya sirf table pe acting chal rahi hai?'],
 ];
 const suits: Record<string, string> = { H: '♥', D: '♦', C: '♣', S: '♠' };
 const TURN_LIMIT = 25;

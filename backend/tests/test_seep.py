@@ -45,21 +45,64 @@ def all_cards(game):
 
 @pytest.mark.parametrize(
     ("mode", "counts"),
-    [("1v1", [23, 24]), ("2v2", [11, 12, 12, 12])],
+    [("1v1", [11, 12]), ("2v2", [11, 12, 12, 12])],
 )
-def test_opening_bid_distributes_full_deck_without_exposing_other_hands(mode, counts):
+def test_opening_bid_deals_first_packet_without_exposing_other_hands(mode, counts):
     game = make_game(mode)
     assert game.public_state()["floor"] == []
     finish_opening(game)
 
     assert game.status == "playing"
     assert sorted(len(player.cards) for player in game.players) == sorted(counts)
-    cards = all_cards(game)
+    if mode == "1v1":
+        assert game.deal_stage == 1
+        assert len(game.pending_deck) == 24
+    else:
+        assert game.deal_stage == 2
+        assert game.pending_deck == []
+    cards = all_cards(game) + game.pending_deck
     assert len(cards) == 52
     assert len(set(cards)) == 52
     spectator = game.public_state()
     assert spectator["your_hand"] is None
     assert all("cards" not in player for player in spectator["players"])
+
+
+def test_1v1_deals_second_packet_only_after_first_packet_is_exhausted():
+    game = make_game("1v1")
+    finish_opening(game)
+    first_packet = [card for player in game.players for card in player.cards]
+    assert sorted(len(player.cards) for player in game.players) == [11, 12]
+
+    for player in game.players:
+        player.cards.clear()
+    game._advance_if_empty()
+
+    second_packet = [card for player in game.players for card in player.cards]
+    assert game.deal_stage == 2
+    assert sorted(len(player.cards) for player in game.players) == [12, 12]
+    assert len(set(first_packet + second_packet + game.floor)) == 52
+    assert game.pending_deck == []
+
+
+def test_public_house_state_exposes_team_for_blue_red_table_styling():
+    game = make_game("2v2")
+    game.status = "playing"
+    game.houses = [{
+        "id": "house-9",
+        "value": 9,
+        "cards": ["4C", "5S"],
+        "groups": [["4C", "5S"]],
+        "owner_ids": ["p0"],
+        "owners": [0],
+        "cemented": False,
+    }]
+
+    floor = game.public_state("p2")["floor"]
+    house = next(item for item in floor if item["kind"] == "house")
+
+    assert house["owner_team"] == 0
+    assert house["partner_owned"] is True
 
 
 def test_all_card_points_total_one_hundred():

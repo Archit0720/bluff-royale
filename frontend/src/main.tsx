@@ -21,6 +21,7 @@ import PlayerCardView, { ShareCardButton, SkillRadar } from './PlayerCard';
 import { toCardData } from './playerCardImage';
 import { FREE_AVATARS, type AvatarId } from './freeAvatars';
 import { haptic, setHapticsEnabled } from './haptics';
+import AppUpdatePrompt from './AppUpdatePrompt';
 import './style.css';
 import './entry-flow.css';
 import './polish.css';
@@ -247,6 +248,7 @@ function App() {
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [unreadAnnouncements, setUnreadAnnouncements] = useState(0);
   const [announcementPopup, setAnnouncementPopup] = useState<any | null>(null);
+  const [updatePromptOpen, setUpdatePromptOpen] = useState(false);
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [announcementMessage, setAnnouncementMessage] = useState('');
@@ -317,10 +319,27 @@ function App() {
   }, [auth.status]);
 
   useEffect(() => {
-    if (!announcementPopup) return;
+    if (!announcementPopup || updatePromptOpen || screen !== 'menu') return;
     const timer = window.setTimeout(() => setAnnouncementPopup(null), 5200);
     return () => window.clearTimeout(timer);
-  }, [announcementPopup]);
+  }, [announcementPopup, updatePromptOpen, screen]);
+
+  useEffect(() => {
+    const handleUpdatePrompt = (event: Event) => {
+      setUpdatePromptOpen((event as CustomEvent<boolean>).detail === true);
+    };
+    window.addEventListener('playadda:update-prompt', handleUpdatePrompt);
+    return () => window.removeEventListener('playadda:update-prompt', handleUpdatePrompt);
+  }, []);
+
+  useEffect(() => {
+    const visible = Boolean(screen === 'menu' && announcementPopup && !updatePromptOpen);
+    document.documentElement.dataset.announcementPopup = visible ? 'open' : 'closed';
+    window.dispatchEvent(new CustomEvent('playadda:announcement-popup', { detail: visible }));
+    return () => {
+      delete document.documentElement.dataset.announcementPopup;
+    };
+  }, [announcementPopup, updatePromptOpen, screen]);
 
   useEffect(() => {
     if (!downloadMenuOpen) return;
@@ -1173,9 +1192,9 @@ function App() {
 
   if (screen === 'menu') {
     return (
-      <main className="menu home-v2 has-hb">
+      <main className={`menu home-v2 has-hb${homeTab !== 'stage' ? ' home-panel-open' : ''}`}>
         <HomeBackdrop />
-        {announcementPopup && (
+        {announcementPopup && !updatePromptOpen && (
           <div className="announcement-popup" role="dialog" aria-modal="false" aria-label="New announcement">
             <button className="announcement-popup-close" aria-label="Close announcement" onClick={() => setAnnouncementPopup(null)}>×</button>
             {announcementPopup.pinned && <span className="announcement-pin">PINNED</span>}
@@ -1221,7 +1240,9 @@ function App() {
             </button>
             <button className="home-icon-button" aria-label="Settings" title="Settings" onClick={() => setScreen('options')}><span className="settings-symbol" aria-hidden="true">⚙</span></button>
             <button className="home-icon-button" aria-label="About" title="About" onClick={() => setScreen('guide')}><span className="about-symbol" aria-hidden="true">ⓘ</span></button>
-            <button className="home-icon-button" aria-label="Download app" title="Download app" onClick={() => setDownloadMenuOpen(true)}><span aria-hidden="true">↓</span></button>
+            <button className="home-icon-button home-download-button" aria-label="Download app" title="Download app" onClick={() => setDownloadMenuOpen(true)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.75h7l4 4v12.5H7a2 2 0 0 1-2-2V5.75a2 2 0 0 1 2-2Z"/><path d="M14 3.75v4h4M12 10v7m-3-3 3 3 3-3M9 20.25h6"/></svg>
+            </button>
           </nav>
         </header>
         {downloadMenuOpen && (
@@ -1279,27 +1300,30 @@ function App() {
         )}
         {homeTab === 'history' && (
           <section className="home-history" aria-label="Match history">
+            <header className="home-panel-heading"><span className="eyebrow">YOUR TABLE RECORD</span><h2>MATCH HISTORY</h2></header>
+            {error && <div className="err" role="alert">{error}</div>}
             {history.length ? history.map((match: any, index: number) => (
               <article className="home-history-card" key={match.id || index}>
                 <div className="home-history-icon">{match.game_type === 'teen_patti' ? '♛' : match.game_type === 'drawing_guess' ? '✎' : match.game_type === 'seep' ? '♦' : '♠'}</div>
                 <div><small>{match.game_type === 'teen_patti' ? 'TEEN PATTI' : match.game_type === 'drawing_guess' ? 'DRAW & GUESS' : match.game_type === 'seep' ? 'SEEP' : 'BLUFF ROYALE'} · {match.room_code}</small><b>{new Date(match.finished_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</b></div>
                 <div className="home-history-standing">{match.standings?.slice(0, 3).map((id: string, place: number) => <span key={id}><em>{place + 1}</em>{match.players.find((player: any) => player.id === id)?.name}</span>)}</div>
               </article>
-            )) : <div className="empty">No completed matches yet. Your next table starts the story.</div>}
+              )) : !error && <div className="empty">No completed matches yet. Your next table starts the story.</div>}
           </section>
         )}
         {homeTab === 'rules' && (
           <section className="home-rules" aria-label="Game rules">
+              <header className="home-panel-heading"><span className="eyebrow">THE QUICK GUIDE</span><h2>HOW TO PLAY</h2></header>
             {[
               ['♠', 'BLUFF ROYALE', 'Keep the claimed rank fixed, add face-down cards, skip, or call bluff on the latest contributor. Every turn is 25 seconds. A caught lie makes that player take the pile; a true claim makes the challenger take it.'],
               ['♛', 'TEEN PATTI', 'Three-card hands rank from trail and pure sequence to high card. Everyone starts with 100 coins; match or raise the stake, or fold. Quick Match randomly selects 3, 5, or 10 hands. Every turn is 25 seconds.'],
               ['✎', 'DRAW & GUESS', 'The drawer chooses one secret prompt and draws for 60 seconds (Draw & Guess keeps its 60s drawing clock). Guessers earn server-scored points; hints arrive at 20 and 40 seconds, then the drawing is rated.'],
-              ['♦', 'SEEP', 'Capture loose floor cards or houses, build a 9–13 house while keeping a matching card, raise uncemented houses, and sweep the floor for bonus points. Every turn is 25 seconds.'],
+              ['♦', 'SEEP', 'In 1v1, each player gets 12 cards at a time: play the first packet completely, then the remaining 12 each are dealt. Bid 9–13, capture or build houses, and sweep for points.'],
             ].map(([icon, name, text]) => <article key={name}><i>{icon}</i><div><h3>{name}</h3><p>{text}</p></div></article>)}
             <button className="dark" onClick={() => setScreen('rules')}>READ COMPLETE RULES</button>
           </section>
         )}
-        <section className="home-extras">
+        {homeTab === 'stage' && <section className="home-extras">
           <section className="feedback-panel" aria-labelledby="feedback-title">
             <h2 id="feedback-title">FEEDBACK</h2>
             <p>Tell us what’s working or what we can improve.</p>
@@ -1327,8 +1351,8 @@ function App() {
             </section>
           )}
           <small className="privacy-note">We count anonymous page visits. Sign-in emails are not used for traffic analytics.</small>
-        </section>
-        <footer>BLUFF ROYALE · v0.9 · © 2026</footer>
+        </section>}
+        {homeTab === 'stage' && <footer>BLUFF ROYALE · v0.9 · © 2026</footer>}
       </main>
     );
   }
@@ -1687,7 +1711,7 @@ function App() {
           </div>
           <h3 className="rules-game-heading">SEEP · 1V1 OR 2V2</h3>
           <div className="rules">
-            <article><b>01</b><h3>DEAL &amp; BID</h3><p>The first player receives four cards and bids 9–13 only for a value held in hand. The bidder then captures, builds, or throws the matching opening move before remaining cards are dealt.</p></article>
+            <article><b>01</b><h3>DEAL &amp; BID</h3><p>The bidder receives four cards and bids 9–13 for a value in hand. After the opening move, 1v1 players receive a first 12-card packet each; once both hands are empty, each receives the remaining 12 cards. In 2v2, the full deal is made after the opening move.</p></article>
             <article><b>02</b><h3>CAPTURE</h3><p>A card captures loose floor cards that form one or more exact groups of its value, and can capture a house of the same value. When any capture is available, it must be taken.</p></article>
             <article><b>03</b><h3>BUILD</h3><p>Combine a played card with loose floor cards to make a house from 9–13. Keep a matching card in hand. A second house of the same value joins and strengthens the existing house.</p></article>
             <article><b>04</b><h3>BREAK &amp; PARTNER</h3><p>An opponent may raise an ordinary house and keep a card matching the new value. Cemented houses cannot be broken. In 2V2, partners sit opposite and share team captures and sweeps.</p></article>
@@ -1743,30 +1767,32 @@ function App() {
 
   if (screen === 'history') {
     return (
-      <main className="page">
+      <main className="page history-page">
         {back}{accountChip()}
-        <section>
+        <section className="history-page-content">
+          <span className="eyebrow">YOUR TABLE RECORD</span>
           <h2>MY MATCHES</h2>
           {error && <div className="err" role="alert">{error}</div>}
-          {history.length ? history.map((match: any, index: number) => (
-            <div className="history" key={index}>
-              <b>{match.game_type === 'teen_patti' ? 'TEEN PATTI' : match.game_type === 'drawing_guess' ? 'DRAW & GUESS' : match.game_type === 'seep' ? 'SEEP' : 'BLUFF'} · ROOM {match.room_code}</b>
-              <span>{new Date(match.finished_at).toLocaleString()}</span>
-              <div>{match.standings.map((id: string, place: number) => (
-                <em key={id}>{ord(place + 1)} · {match.players.find((player: any) => player.id === id)?.name}</em>
-              ))}</div>
-              {match.game_type === 'teen_patti' && match.my_game_data && (
-                <small className="history-coins">
-                  Won: {match.my_game_data.payout} coins · net: {match.my_game_data.net > 0 ? '+' : ''}{match.my_game_data.net}
-                </small>
-              )}
-              {match.game_type === 'drawing_guess' && match.my_game_data && (
-                <small className="history-coins">
-                  Your score: {match.my_game_data.score} points · drawings: {match.my_game_data.turns_drawn} · average rating: {match.my_game_data.average_rating ?? '—'}
-                </small>
-              )}
-            </div>
-          )) : !error && <div className="empty">No completed matches found for your account.</div>}
+          <div className="history-list">
+            {history.length ? history.map((match: any, index: number) => (
+              <article className="history-card" key={match.id || index}>
+                <header><b>{match.game_type === 'teen_patti' ? 'TEEN PATTI' : match.game_type === 'drawing_guess' ? 'DRAW & GUESS' : match.game_type === 'seep' ? 'SEEP' : 'BLUFF'} · ROOM {match.room_code}</b><time dateTime={match.finished_at}>{new Date(match.finished_at).toLocaleString()}</time></header>
+                <ol>{match.standings.map((id: string, place: number) => (
+                  <li key={id}><b>{ord(place + 1)}</b><span>{match.players.find((player: any) => player.id === id)?.name || 'Player'}</span></li>
+                ))}</ol>
+                {match.game_type === 'teen_patti' && match.my_game_data && (
+                  <small className="history-coins">
+                    Won: {match.my_game_data.payout} coins · net: {match.my_game_data.net > 0 ? '+' : ''}{match.my_game_data.net}
+                  </small>
+                )}
+                {match.game_type === 'drawing_guess' && match.my_game_data && (
+                  <small className="history-coins">
+                    Your score: {match.my_game_data.score} points · drawings: {match.my_game_data.turns_drawn} · average rating: {match.my_game_data.average_rating ?? '—'}
+                  </small>
+                )}
+              </article>
+            )) : !error && <div className="empty">No completed matches found for your account.</div>}
+          </div>
         </section>
       </main>
     );
@@ -2199,4 +2225,9 @@ function App() {
   return <main className="splash"><h1>CONNECTING…</h1></main>;
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <>
+    <App />
+    <AppUpdatePrompt />
+  </>,
+);
