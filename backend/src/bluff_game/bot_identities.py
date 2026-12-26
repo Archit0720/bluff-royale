@@ -10,6 +10,10 @@ import random
 import secrets
 from datetime import date, timedelta
 
+from .avatars import FREE_AVATARS, avatar_picture
+
+_BOT_AVATAR_IDS = tuple(FREE_AVATARS)
+
 INDIAN_USERNAMES = [
     "rahul07", "abhi_plays", "aryanlive", "rohan321", "vivekraj", "aditya98", "sahilx", "kunaldev",
     "amanbhai", "nishant_k", "ishaanplays", "veerzz", "karthik", "siddharth", "arjunred", "devansh",
@@ -108,7 +112,8 @@ def bot_identity(index: int | None = None, seed: str | None = None, taken=()):
         if name.casefold() not in taken_folded:
             break
     key = hashlib.sha256(f"{name}:{salt}".encode()).hexdigest()[:12]
-    picture = f"https://api.dicebear.com/9.x/notionists/png?seed={key}&size=128"
+    avatar_id = _BOT_AVATAR_IDS[int(key, 16) % len(_BOT_AVATAR_IDS)]
+    picture = avatar_picture(avatar_id)
     skill = BOT_SKILLS[int(key[:2], 16) % len(BOT_SKILLS)]
 
     rng = _seeded(name, salt)
@@ -123,7 +128,6 @@ def bot_identity(index: int | None = None, seed: str | None = None, taken=()):
     total_wins = sum(wins.values())
     teen_games = games["teen_patti"]
     teen_net = round(teen_games * rng.uniform(-3.5, 9.0))
-    top_ups = rng.randint(0, max(1, teen_games // 4))
     level = level_for_games(games_played, total_wins)
     member_since = date.today() - timedelta(days=rng.randint(20, 540))
 
@@ -145,8 +149,6 @@ def bot_identity(index: int | None = None, seed: str | None = None, taken=()):
             "drawing_guess_wins": wins["drawing_guess"],
             "seep_games": games["seep"],
             "seep_wins": wins["seep"],
-            "teen_patti_top_ups": top_ups,
-            "teen_patti_top_up_coins": top_ups * 20,
             "teen_patti_won": max(0, teen_net) + teen_games * 6,
             "teen_patti_lost": max(0, -teen_net) + teen_games * 6,
             "teen_patti_net": teen_net,
@@ -157,6 +159,7 @@ def bot_identity(index: int | None = None, seed: str | None = None, taken=()):
         "username": name,
         "display_name": name,
         "picture": picture,
+        "avatar_id": avatar_id,
         "bot": True,
         "skill": skill,
         "persona": persona,

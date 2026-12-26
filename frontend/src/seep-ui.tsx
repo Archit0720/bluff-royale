@@ -113,7 +113,7 @@ export function Sheet({ title, onClose, children, className = '' }: { title: str
 
 const RING = 2 * Math.PI * 20;
 
-/** A seat: avatar button (opens the profile menu) with a live clock ring, card count and thinking dots. */
+/** A seat: avatar button (opens the profile menu) with a live clock ring and thinking dots. */
 export function Seat({
   player, pos, isSelf, gameId, active, frac, urgent, motion,
 }: {
@@ -135,7 +135,7 @@ export function Seat({
       </PlayerActionMenu>
       <div className="seep-seat-info">
         <b>{isSelf ? 'YOU' : player.name}</b>
-        <small>{player.card_count} cards · {player.captured_count} won</small>
+        <small>TEAM {player.team + 1}</small>
         {active && !isSelf && (
           <span className="seep-thinking" role="img" aria-label={`${player.name} is thinking`}>
             <i /><i /><i />

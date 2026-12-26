@@ -51,7 +51,15 @@ class SeepGame:
     last_capturing_team: int | None = None
     sweeps: list[dict] = field(default_factory=list)
     hand_number: int = 0
+    baazi_number: int = 1
+    baazi_started_hand: int = 1
+    baazi_history: list[dict] = field(default_factory=list)
+    baazi_outcome: dict | None = None
     winner_team: int | None = None
+    dealer_selection_kind: str | None = None
+    dealer_selection_teams: list[int] = field(default_factory=list)
+    dealer_votes: dict[int, str | None] = field(default_factory=dict)
+    dealer_selection_started_at: float = 0
     event_log: list[dict] = field(default_factory=list)
     deal_history: list[dict] = field(default_factory=list)
     started_at: float = 0
@@ -61,6 +69,63 @@ class SeepGame:
     last_move: dict | None = None
     move_seq: int = 0
 
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        if "baazi_number" not in state:
+            self.baazi_number = 1
+        if "baazi_started_hand" not in state:
+            self.baazi_started_hand = 1
+        if "baazi_history" not in state:
+            self.baazi_history = []
+        if "baazi_outcome" not in state:
+            self.baazi_outcome = None
+        if "dealer_selection_kind" not in state:
+            self.dealer_selection_kind = None
+        if "dealer_selection_teams" not in state:
+            self.dealer_selection_teams = []
+        if "dealer_votes" not in state:
+            self.dealer_votes = {}
+        if "dealer_selection_started_at" not in state:
+            self.dealer_selection_started_at = (
+                self.event_log[-1]["at"] if self.event_log else time.time()
+            )
+        if self.status == "finished":
+            self.status = "baazi_complete"
+            loser_team = 1 - self.winner_team
+            reason = (
+                "khoti"
+                if self.hand_scores.get(loser_team, 0) < 20
+                else "100-point lead"
+            )
+            self.baazi_outcome = {
+                "winner_team": self.winner_team,
+                "reason": reason,
+                "team_scores": dict(self.team_scores),
+                "hand_number": self.hand_number,
+            }
+            if "baazi_history" not in state:
+                self.baazi_history.append({
+                    "baazi_number": self.baazi_number,
+                    "winner_team": self.winner_team,
+                    "reason": reason,
+                    "team_scores": dict(self.team_scores),
+                    "first_hand": self.baazi_started_hand,
+                    "last_hand": self.hand_number,
+                })
+            self.dealer_selection_kind = "baazi"
+            self.dealer_selection_teams = [loser_team]
+            self.dealer_votes = {loser_team: None}
+        elif self.status == "hand_complete" and "dealer_selection_kind" not in state:
+            if self.hand_scores.get(0) == self.hand_scores.get(1):
+                self.dealer_selection_kind = "mutual"
+                self.dealer_selection_teams = [0, 1]
+            else:
+                self.dealer_selection_kind = "team"
+                self.dealer_selection_teams = [
+                    0 if self.hand_scores.get(0, 0) < self.hand_scores.get(1, 0) else 1
+                ]
+            self.dealer_votes = {team: None for team in self.dealer_selection_teams}
+
     def start(self, seed=None):
         if self.mode not in ("1v1", "2v2"):
             raise ValueError("Choose either 1v1 or 2v2.")
@@ -68,9 +133,18 @@ class SeepGame:
         if len(self.players) != expected:
             raise ValueError(f"Seep {self.mode} requires exactly {expected} players.")
         self.team_scores = {0: 0, 1: 0}
+        self.hand_number = 0
+        self.baazi_number = 1
+        self.baazi_started_hand = 1
+        self.baazi_history.clear()
+        self.baazi_outcome = None
+        self.winner_team = None
         self.started_at = time.time()
         self.event_log.clear()
         self.deal_history.clear()
+        self.dealer_selection_kind = None
+        self.dealer_selection_teams.clear()
+        self.dealer_votes.clear()
         self.dealer_index = random.Random(seed).randrange(len(self.players)) if seed is not None else random.randrange(len(self.players))
         self._start_deal(seed)
 
@@ -78,6 +152,10 @@ class SeepGame:
         return player_index % 2
 
     def _start_deal(self, seed=None):
+        self.dealer_selection_kind = None
+        self.dealer_selection_teams.clear()
+        self.dealer_votes.clear()
+        self.dealer_selection_started_at = 0
         rng = random.Random(seed + self.hand_number if seed is not None else None)
         while True:
             deck = [f"{rank}{suit}" for suit in SUITS for rank in RANKS]
@@ -199,15 +277,20 @@ class SeepGame:
             ids = self._capture_ids(card_value(card))
             if ids:
                 attempts.append((0, -len(ids), "capture", card, ids, None))
-        for card in sorted(player.cards, key=lambda item: (card_points(item), card_value(item))):
-            attempts.append((1, 0, "throw", card, [], None))
         targets = [self.bid_value] if self.status == "opening" else [9, 10, 11, 12, 13]
         for card in player.cards:
             for target in targets:
                 needed = target - card_value(card)
                 group = self._find_subset(loose, needed) if needed > 0 else None
                 if group:
-                    attempts.append((2, 0, "build", card, [item for item, _ in group], target))
+                    attempts.append((1, 0, "build", card, [item for item, _ in group], target))
+            if self.status == "playing":
+                for house in self.houses:
+                    target = house["value"] + card_value(card)
+                    if 9 <= target <= 13:
+                        attempts.append((2, 0, "break", card, [house["id"]], target))
+        for card in sorted(player.cards, key=lambda item: (card_points(item), card_value(item))):
+            attempts.append((3, 0, "throw", card, [], None))
         for _, _, action, card, ids, target in sorted(attempts, key=lambda item: item[:2]):
             trial = copy.deepcopy(self)
             try:
@@ -231,6 +314,8 @@ class SeepGame:
             raise ValueError("A table card can only be selected once.")
         is_opening = self.status == "opening"
         value = card_value(card)
+        if action != "capture" and self._is_reserved_card(player, card):
+            raise ValueError("Keep your last matching card reserved to capture your house.")
 
         if is_opening:
             if value != self.bid_value and action != "build":
@@ -288,10 +373,11 @@ class SeepGame:
         else:
             bidder = self.players[self.bidder_index]
             other = self.players[(self.bidder_index + 1) % 2]
-            bidder.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 20])
-            self.deck_cursor += 20
-            other.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 24])
-            self.deck_cursor += 24
+            for _ in range(2):
+                bidder.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 10])
+                self.deck_cursor += 10
+                other.cards.extend(self.pending_deck[self.deck_cursor:self.deck_cursor + 12])
+                self.deck_cursor += 12
         self.pending_deck = []
 
     def _selected_floor(self, floor_ids):
@@ -348,37 +434,94 @@ class SeepGame:
     def _build(self, player, card, floor_ids, house_value):
         if house_value is None or type(house_value) is not int or not 9 <= house_value <= 13:
             raise ValueError("Choose a house value from 9 to 13.")
-        selected_houses, selected_cards = self._selected_floor(floor_ids)
+        selected_houses, selected_cards = (
+            self._selected_floor(floor_ids) if floor_ids else ([], [])
+        )
         if selected_houses:
             raise ValueError("Build with loose floor cards, not an existing house.")
-        if not selected_cards:
-            raise ValueError("A house needs at least one card from the floor.")
-        if card_value(card) + sum(card_value(item) for item in selected_cards) != house_value:
-            raise ValueError("The played card and selected floor cards must add up to the house value.")
-        if not any(card_value(item) == house_value for item in player.cards if item != card):
+        house = next((item for item in self.houses if item["value"] == house_value), None)
+        if house is None and len(self.houses) >= 2:
+            raise ValueError("At most two different houses may be built.")
+        if house is not None and house["cemented"]:
+            raise ValueError("A Pakka house cannot be increased.")
+
+        needed = house_value - card_value(card)
+        selected_values = [(item, card_value(item)) for item in selected_cards]
+        first_group = self._find_subset(selected_values, needed) if needed else []
+        if first_group is None or (needed and not selected_cards):
+            raise ValueError("Your card and a selected floor group must make the house value.")
+        first_ids = {item for item, _ in first_group}
+        extra_cards = [item for item in selected_cards if item not in first_ids]
+        extra_values = [card_value(item) for item in extra_cards]
+        if extra_cards and not self._partitionable(extra_values, house_value):
+            raise ValueError("Every additional floor group must match the house value.")
+        remaining_values = [
+            card_value(item) for item in self.floor if item not in selected_cards
+        ]
+        if self._sum_possible(remaining_values, house_value):
+            raise ValueError("Add every remaining disjoint floor group matching the house value.")
+
+        player_index = self.players.index(player)
+        team = self._team(player_index)
+        keeper_remains = any(
+            card_value(item) == house_value
+            for item in player.cards
+            if item != card
+        )
+        owner_ids = house.get("owner_ids", []) if house else []
+        partner_owns = bool(
+            house
+            and any(
+                owner_id != player.id
+                and self._team(index) == team
+                for owner_id in owner_ids
+                for index, owner in enumerate(self.players)
+                if owner.id == owner_id
+            )
+        )
+        if not keeper_remains and not partner_owns:
             raise ValueError("Keep a card matching the house value in your hand.")
-        if self._has_capture(card_value(card)) and self.status == "playing":
-            raise ValueError("You must capture when your card can take from the floor.")
+
+        groups = [[card, *[item for item, _ in first_group]]]
+        if extra_cards:
+            remaining = [(item, card_value(item)) for item in extra_cards]
+            while remaining:
+                group = self._find_subset(remaining, house_value)
+                if not group:
+                    raise ValueError("Additional floor cards must form complete house groups.")
+                groups.append([item for item, _ in group])
+                used = {item for item, _ in group}
+                remaining = [entry for entry in remaining if entry[0] not in used]
+
         player.cards.remove(card)
         for item in selected_cards:
             self.floor.remove(item)
         built_cards = [card, *selected_cards]
-        team = self._team(self.players.index(player))
-        house = next((item for item in self.houses if item["value"] == house_value), None)
         if house is None:
             house = {
                 "id": f"house-{self.hand_number}-{len(self.houses) + 1}",
                 "value": house_value,
                 "cards": [],
+                "groups": [],
                 "owners": [team],
+                "owner_ids": [player.id],
+                "supporters": [],
                 "cemented": False,
             }
             self.houses.append(house)
         else:
-            house["cemented"] = True
-            if team not in house["owners"]:
-                house["owners"].append(team)
+            if "groups" not in house:
+                house["groups"] = [list(house["cards"])]
+            if keeper_remains and player.id not in owner_ids:
+                owner_ids.append(player.id)
+                if team not in house.setdefault("owners", []):
+                    house["owners"].append(team)
+            elif partner_owns and player.id not in house.setdefault("supporters", []):
+                house["supporters"].append(player.id)
+            house["owner_ids"] = owner_ids
         house["cards"].extend(built_cards)
+        house["groups"].extend(groups)
+        house["cemented"] = len(house["groups"]) >= 2
 
     def _break_house(self, player, card, floor_ids, house_value):
         selected_houses, selected_cards = self._selected_floor(floor_ids)
@@ -387,35 +530,60 @@ class SeepGame:
         house = selected_houses[0]
         team = self._team(self.players.index(player))
         if house["cemented"]:
-            raise ValueError("A cemented house cannot be broken.")
-        if team in house["owners"]:
-            raise ValueError("You cannot break your own team’s house.")
-        if self._has_capture(card_value(card)):
-            raise ValueError("You must capture when your card can take from the floor.")
+            raise ValueError("A Pakka house cannot be broken.")
+        owner_ids = house.get("owner_ids")
+        if player.id in (owner_ids or []) or (
+            owner_ids is None and team in house.get("owners", [])
+        ):
+            raise ValueError("You cannot break your own house.")
         new_value = house["value"] + card_value(card)
         if new_value != house_value or not 9 <= new_value <= 13:
             raise ValueError("The played card must raise the house to a value from 9 to 13.")
         if not any(card_value(item) == new_value for item in player.cards if item != card):
             raise ValueError("Keep a card matching the new house value in your hand.")
-        player.cards.remove(card)
         merged_house = next(
             (item for item in self.houses if item is not house and item["value"] == new_value),
             None,
         )
+        if merged_house is not None and merged_house["cemented"]:
+            raise ValueError("A Pakka house cannot be increased.")
+        player.cards.remove(card)
+        raised_group = [*house["cards"], card]
         if merged_house:
-            merged_house["cards"].extend([*house["cards"], card])
+            if "groups" not in merged_house:
+                merged_house["groups"] = [list(merged_house["cards"])]
+            merged_house["cards"].extend(raised_group)
+            merged_house["groups"].append(raised_group)
             merged_house["cemented"] = True
-            merged_house["owners"] = list(set(merged_house["owners"] + house["owners"] + [team]))
+            merged_house["owners"] = list(dict.fromkeys(merged_house["owners"] + [team]))
+            merged_house["owner_ids"] = list(dict.fromkeys(
+                merged_house.get("owner_ids", []) + [player.id]
+            ))
             self.houses.remove(house)
         else:
             house["value"] = new_value
             house["cards"].append(card)
+            house["groups"] = [raised_group]
             house["owners"] = [team]
+            house["owner_ids"] = [player.id]
+            house["supporters"] = []
 
     def _has_capture(self, value):
         if any(house["value"] == value for house in self.houses):
             return True
         return self._sum_possible((card_value(card) for card in self.floor), value)
+
+    def _is_reserved_card(self, player, card):
+        value = card_value(card)
+        return any(
+            house["value"] == value
+            and player.id in house.get("owner_ids", [])
+            and not any(
+                other != card and card_value(other) == value
+                for other in player.cards
+            )
+            for house in self.houses
+        )
 
     @staticmethod
     def _sum_possible(values, target):
@@ -452,6 +620,11 @@ class SeepGame:
         return place(0)
 
     def _can_build_house(self, player, house_value):
+        existing = next((item for item in self.houses if item["value"] == house_value), None)
+        if existing and existing["cemented"]:
+            return False
+        if existing is None and len(self.houses) >= 2:
+            return False
         for card in player.cards:
             if not any(
                 card_value(keeper) == house_value
@@ -460,9 +633,11 @@ class SeepGame:
             ):
                 continue
             needed = house_value - card_value(card)
-            if needed > 0 and self._sum_possible(
-                (card_value(item) for item in self.floor),
-                needed,
+            if needed == 0 or (
+                needed > 0
+                and self._sum_possible(
+                    (card_value(item) for item in self.floor), needed
+                )
             ):
                 return True
         return False
@@ -497,22 +672,100 @@ class SeepGame:
             self.hand_scores[team] = points
             self.team_scores[team] += points
         difference = self.team_scores[0] - self.team_scores[1]
-        self.winner_team = 0 if difference >= 100 else 1 if difference <= -100 else None
-        self.status = "finished" if self.winner_team is not None else "hand_complete"
+        if self.hand_scores[0] < 20:
+            self.winner_team = 1
+        elif self.hand_scores[1] < 20:
+            self.winner_team = 0
+        else:
+            self.winner_team = 0 if difference >= 100 else 1 if difference <= -100 else None
+        if self.winner_team is not None:
+            self.status = "baazi_complete"
+            khoti = self.hand_scores[1 - self.winner_team] < 20
+            self.baazi_outcome = {
+                "winner_team": self.winner_team,
+                "reason": "khoti" if khoti else "100-point lead",
+                "team_scores": dict(self.team_scores),
+                "hand_number": self.hand_number,
+            }
+            self.baazi_history.append({
+                "baazi_number": self.baazi_number,
+                "winner_team": self.winner_team,
+                "reason": self.baazi_outcome["reason"],
+                "team_scores": dict(self.team_scores),
+                "first_hand": self.baazi_started_hand,
+                "last_hand": self.hand_number,
+            })
+            self.dealer_selection_kind = "baazi"
+            self.dealer_selection_teams = [1 - self.winner_team]
+        else:
+            self.status = "hand_complete"
+            if self.hand_scores[0] == self.hand_scores[1]:
+                self.dealer_selection_kind = "mutual"
+                self.dealer_selection_teams = [0, 1]
+            else:
+                self.dealer_selection_kind = "team"
+                self.dealer_selection_teams = [
+                    0 if self.hand_scores[0] < self.hand_scores[1] else 1
+                ]
+        self.dealer_votes = {team: None for team in self.dealer_selection_teams}
+        self.dealer_selection_started_at = time.time()
         self.deal_history.append({
             "hand_number": self.hand_number,
+            "baazi_number": self.baazi_number,
             "hand_scores": dict(self.hand_scores),
             "team_scores": dict(self.team_scores),
             "sweeps": list(self.sweeps),
         })
         self._record("hand_complete", scores=dict(self.hand_scores), totals=dict(self.team_scores))
 
-    def next_deal(self):
-        if self.status != "hand_complete":
+    def submit_dealer_vote(self, team, player_id):
+        if self.status not in ("hand_complete", "baazi_complete"):
             raise RuntimeError("There is no completed Seep deal to advance from.")
-        if self.winner_team is not None:
-            raise RuntimeError("The Seep match is already finished.")
-        self.dealer_index = (self.dealer_index + 1) % len(self.players)
+        if team not in self.dealer_selection_teams:
+            raise PermissionError("Your team is not selecting the next dealer.")
+        player_index = next(
+            (index for index, player in enumerate(self.players) if player.id == player_id),
+            None,
+        )
+        if player_index is None:
+            raise ValueError("Choose a player at this Seep table.")
+        if (
+            self.dealer_selection_kind != "mutual"
+            and self._team(player_index) != team
+        ):
+            raise ValueError("The next dealer must be from the selecting team.")
+        self.dealer_votes[team] = player_id
+        self._record("dealer_vote", team=team, player_id=player_id)
+
+        if self.dealer_selection_kind == "mutual":
+            votes = [self.dealer_votes.get(item) for item in (0, 1)]
+            if not votes[0] or votes[0] != votes[1]:
+                return False
+            dealer_id = votes[0]
+        else:
+            dealer_id = self.dealer_votes[team]
+        dealer_index = next(
+            index for index, player in enumerate(self.players) if player.id == dealer_id
+        )
+        if self.status == "baazi_complete":
+            self._start_next_baazi(dealer_index)
+        else:
+            self.dealer_index = dealer_index
+            self._start_deal()
+        return True
+
+    def _start_next_baazi(self, dealer_index):
+        self.baazi_number += 1
+        self.baazi_started_hand = self.hand_number + 1
+        self.team_scores = {0: 0, 1: 0}
+        self.hand_scores = {0: 0, 1: 0}
+        self.winner_team = None
+        self.baazi_outcome = None
+        self.dealer_selection_kind = None
+        self.dealer_selection_teams.clear()
+        self.dealer_votes.clear()
+        self.dealer_index = dealer_index
+        self._record("baazi_started", baazi_number=self.baazi_number, dealer_id=self.players[dealer_index].id)
         self._start_deal()
 
     @property
@@ -525,7 +778,7 @@ class SeepGame:
 
     def _live_scores(self):
         """Match totals plus points captured so far in the deal in progress."""
-        if self.status in ("hand_complete", "finished"):
+        if self.status in ("hand_complete", "baazi_complete", "finished"):
             return dict(self.team_scores)
         return {
             team: self.team_scores[team]
@@ -534,6 +787,46 @@ class SeepGame:
             for team in (0, 1)
         }
 
+    def _live_hand_scores(self):
+        if self.status in ("hand_complete", "baazi_complete", "finished"):
+            return dict(self.hand_scores)
+        return {
+            team: sum(card_points(card) for card in self.team_captures[team])
+            + sum(sweep["bonus"] for sweep in self.sweeps if sweep["team"] == team)
+            for team in (0, 1)
+        }
+
+    def _public_floor(self, player):
+        cards = [
+            {"id": card, "kind": "card", "card": card, "value": card_value(card)}
+            for card in self.floor
+        ]
+        for house in self.houses:
+            owner_ids = house.get("owner_ids", [])
+            own_team = self._team(self.players.index(player)) if player else None
+            partner_owned = bool(
+                player
+                and any(
+                    owner_id != player.id
+                    and self._team(index) == own_team
+                    for owner_id in owner_ids
+                    for index, owner in enumerate(self.players)
+                    if owner.id == owner_id
+                )
+            )
+            cards.append({
+                "id": house["id"],
+                "kind": "house",
+                "value": house["value"],
+                "cemented": house["cemented"],
+                "group_count": len(
+                    house.get("groups", [house["cards"]])
+                ),
+                "own_house": bool(player and player.id in owner_ids),
+                "partner_owned": partner_owned,
+            })
+        return cards
+
     def public_state(self, player_id=None):
         player = next((item for item in self.players if item.id == player_id), None)
         if player_id is not None and player is None:
@@ -541,11 +834,16 @@ class SeepGame:
         current = self.current_player if self.status in ("bidding", "opening", "playing") else None
         available_actions = []
         if player and current and current.id == player.id:
-            available_actions = ["bid"] if self.status == "bidding" else ["capture", "build", "throw"]
+            available_actions = (
+                ["bid"]
+                if self.status == "bidding"
+                else ["capture", "build", "break", "throw"]
+            )
         return {
             "status": self.status,
             "mode": self.mode,
             "hand_number": self.hand_number,
+            "baazi_number": self.baazi_number,
             "current_player_id": current.id if current else None,
             "bidder_id": self.players[self.bidder_index].id,
             "bid_value": self.bid_value,
@@ -555,26 +853,19 @@ class SeepGame:
                 else []
             ),
             "your_hand": list(player.cards) if player else None,
-            "floor": [
-                {"id": card, "kind": "card", "card": card, "value": card_value(card)}
-                for card in self.floor
-            ] + [
-                {"id": house["id"], "kind": "house", **house}
-                for house in self.houses
-            ],
+            "floor": [] if self.status == "bidding" else self._public_floor(player),
             "players": [
                 {
                     "id": item.id,
                     "name": item.name,
                     "team": self._team(index),
-                    "card_count": len(item.cards),
-                    "captured_count": len(item.captured),
                     "is_current": bool(current and item.id == current.id),
                 }
                 for index, item in enumerate(self.players)
             ],
             "team_scores": dict(self.team_scores),
             "hand_scores": dict(self.hand_scores),
+            "live_hand_scores": self._live_hand_scores(),
             "live_scores": self._live_scores(),
             "team_captures": {
                 team: {"count": len(cards), "points": sum(card_points(card) for card in cards)}
@@ -582,6 +873,18 @@ class SeepGame:
             },
             "sweeps": list(self.sweeps),
             "winner_team": self.winner_team,
+            "baazi_outcome": self.baazi_outcome,
+            "baazi_history": list(self.baazi_history),
+            "dealer_selection": (
+                {
+                    "kind": self.dealer_selection_kind,
+                    "eligible_teams": list(self.dealer_selection_teams),
+                    "votes": dict(self.dealer_votes),
+                    "started_at": self.dealer_selection_started_at,
+                }
+                if self.dealer_selection_kind
+                else None
+            ),
             "available_actions": available_actions,
             "recent_events": self.event_log[-16:],
             "last_move": self.last_move,

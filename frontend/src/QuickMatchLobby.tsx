@@ -9,6 +9,7 @@ type Seat = { id: string; name: string; picture?: string | null; is_bot?: boolea
 type Props = {
   gameType: GameType;
   gameLabel: string;
+  matchNote?: string;
   icon: string;
   roomCode: string;
   /** Result of the game's `room` endpoint (needs players + search_* fields). */
@@ -35,6 +36,7 @@ const RING = 2 * Math.PI * 46;
 export default function QuickMatchLobby({
   gameType,
   gameLabel,
+  matchNote,
   icon,
   roomCode,
   room,
@@ -150,7 +152,7 @@ export default function QuickMatchLobby({
           })}
         </ul>
 
-        <p className="qm-note">Everyone plays on equal footing · no host · {gameLabel === 'DRAW & GUESS' ? '60-second drawings' : '25-second turns'}</p>
+        <p className="qm-note">{matchNote || `Everyone plays on equal footing · no host · ${gameLabel === 'DRAW & GUESS' ? '60-second drawings' : '25-second turns'}`}</p>
         {error && <div className="err" role="alert">{error}</div>}
         <button className="dark qm-cancel" type="button" disabled={busy} onClick={() => void onCancel()}>
           {busy ? 'LEAVING…' : 'CANCEL SEARCH'}

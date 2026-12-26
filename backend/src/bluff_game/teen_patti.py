@@ -4,9 +4,7 @@ from dataclasses import dataclass, field
 
 from .card import Card, Rank, Suit
 
-STARTING_COINS = 20
-TOP_UP_AMOUNT = 20
-MAX_TOP_UPS = 3
+STARTING_COINS = 100
 ANTE = 1
 INITIAL_STAKE = 2
 MAX_BLIND_PLAYS = 2
@@ -39,7 +37,6 @@ class TeenPattiPlayer:
     cards: tuple[Card, ...] = ()
     seen: bool = False
     folded: bool = False
-    top_ups: int = 0
     blind_plays: int = 0
     show_declines: int = 0
     contributed: int = 0
@@ -181,8 +178,6 @@ class TeenPattiGame:
         if self.pending_show is not None:
             if player_id != self.pending_show["target_id"]:
                 raise ValueError("Wait for the show request to be answered.")
-            if action == "top_up":
-                return self._top_up(player)
             if action == "decline_show":
                 return self._decline_show(player)
             if action == "accept_show":
@@ -190,9 +185,6 @@ class TeenPattiGame:
             raise ValueError("Answer the pending show request first.")
         if self.current_player.id != player_id:
             raise ValueError("It is not this player's turn.")
-
-        if action == "top_up":
-            return self._top_up(player)
 
         if action == "fold":
             player.folded = True
@@ -230,7 +222,7 @@ class TeenPattiGame:
             amount = (new_stake + 1) // 2 if not player.seen else new_stake
             if player.coins < amount:
                 raise ValueError(
-                    f"Doubling costs {amount} coins. Top up or fold to continue."
+                    f"Doubling costs {amount} coins. Fold or choose another available action."
                 )
             player.blind_plays += int(not player.seen)
             self.current_stake = new_stake
@@ -257,20 +249,6 @@ class TeenPattiGame:
 
         raise ValueError("Unknown Teen Patti action.")
 
-    def _top_up(self, player):
-        if player.top_ups >= MAX_TOP_UPS:
-            raise ValueError("You have used all 3 free top-ups for this game.")
-        player.coins += TOP_UP_AMOUNT
-        player.top_ups += 1
-        self._record(
-            {
-                "type": "top_up",
-                "player_id": player.id,
-                "amount": TOP_UP_AMOUNT,
-                "top_ups": player.top_ups,
-            }
-        )
-
     def _call_amount(self, player):
         return self.current_stake if player.seen else (self.current_stake + 1) // 2
 
@@ -295,12 +273,9 @@ class TeenPattiGame:
             return
 
         requester_cost, target_cost = costs
-        target_available = target.coins + (
-            MAX_TOP_UPS - target.top_ups
-        ) * TOP_UP_AMOUNT
         if requester.coins < requester_cost:
             raise ValueError("You need enough coins to request a show.")
-        if target_available < target_cost:
+        if target.coins < target_cost:
             raise ValueError("The next player cannot afford a show.")
 
         self.pending_show = {
@@ -325,7 +300,7 @@ class TeenPattiGame:
         )
         costs = (request["requester_cost"], request["target_cost"])
         if any(player.coins < cost for player, cost in zip((requester, target), costs)):
-            raise ValueError("Top up enough coins before accepting the show.")
+            raise ValueError("Both players need enough coins to accept the show.")
         self.pending_show = None
         self._resolve_show(requester, target, final=False, costs=costs)
 
@@ -419,7 +394,7 @@ class TeenPattiGame:
     def _contribute(self, player, amount):
         if player.coins < amount:
             raise ValueError(
-                f"This action costs {amount} coins. Top up or fold to continue."
+                f"This action costs {amount} coins. Fold or choose another available action."
             )
         player.coins -= amount
         player.contributed += amount
@@ -532,13 +507,10 @@ class TeenPattiGame:
                     "coins": item.coins,
                     "seen": item.seen,
                     "folded": item.folded,
-                    "top_ups": item.top_ups,
                     "blind_plays": item.blind_plays,
                     "show_declines_left": (
                         MAX_SHOW_DECLINES - item.show_declines
                     ),
-                    "top_up_coins": item.top_ups * TOP_UP_AMOUNT,
-                    "top_ups_left": MAX_TOP_UPS - item.top_ups,
                     "contributed": item.contributed,
                     "payout": item.payout,
                     "net": item.payout - item.contributed,
@@ -566,16 +538,12 @@ class TeenPattiGame:
                 return actions
             if player.show_declines < MAX_SHOW_DECLINES:
                 actions.append("decline_show")
-            if player.top_ups < MAX_TOP_UPS:
-                actions.append("top_up")
             return actions
 
         if self.current_player.id != player.id:
             return actions
 
         actions.append("fold")
-        if player.top_ups < MAX_TOP_UPS:
-            actions.append("top_up")
         blind_limit_reached = (
             not player.seen and player.blind_plays >= MAX_BLIND_PLAYS
         )
@@ -603,9 +571,7 @@ class TeenPattiGame:
             else:
                 show_can_be_paid = (
                     player.coins >= requester_cost
-                    and target.coins
-                    + (MAX_TOP_UPS - target.top_ups) * TOP_UP_AMOUNT
-                    >= target_cost
+                    and target.coins >= target_cost
                 )
             if show_can_be_paid:
                 actions.append("show")

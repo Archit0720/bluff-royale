@@ -734,6 +734,13 @@
 .seep-deal-ring { position: relative; display: grid; place-items: center; width: 56px; height: 56px; }
 .seep-deal-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .seep-deal-ring b { color: var(--seep-gold-soft); font: 900 20px Georgia, serif; font-variant-numeric: tabular-nums; }
+.seep-dealer-select, .seep-dealer-controls label { display: grid; gap: 5px; color: #d8d7c2; font-size: 11px; font-weight: 800; text-align: left; }
+.seep-dealer-select select, .seep-dealer-controls select { min-height: 40px; padding: 7px 10px; border: 1px solid #8b7846; background: #10190f; color: #f4e8c5; }
+.seep-dealer-votes { flex: 1 0 100%; color: #c7d5c2; font-size: 11px; }
+.seep-dealer-choice { display: grid; gap: 12px; margin: 16px 0; padding: 14px; border: 1px solid #77653e; background: #111b12; }
+.seep-dealer-choice > b { color: #f0d37a; font-size: 12px; letter-spacing: .06em; }
+.seep-dealer-controls { display: flex; align-items: end; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.seep-dealer-controls > button { min-height: 42px; }
 
 /* ---------- Chat panel / sheet ---------- */
 .seep-chat-panel {
@@ -1037,3 +1044,134 @@
 }
 
 .seep-floor-pickable{cursor:pointer;touch-action:manipulation}.seep-floor-picked{outline:3px solid #e3b94f;outline-offset:2px;transform:translateY(-4px);box-shadow:0 0 18px #e3b94faa;opacity:1!important}
+
+@media (max-width: 899px) {
+  .seep-table-page {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .seep-table-page > .seep-header { flex: 0 0 auto; }
+  .seep-table-page .seep-table-tools { flex: 0 0 auto; min-height: 0; padding-block: 2px; }
+  .seep-table-page .seep-match-score { flex: 0 0 auto; margin: 4px auto 6px; }
+  .seep-table-page .seep-score-team,
+  .seep-table-page .seep-deal-count { padding: 4px; }
+  .seep-table-page .seep-score-team em { display: none; }
+  .seep-table-page .seep-table-layout {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    padding: 0 6px max(4px, env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+  .seep-table-page .seep-play-area {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+    padding: 5px;
+    overflow: hidden;
+  }
+  .seep-table-page .seep-status-line { flex: 0 0 auto; min-height: 26px; }
+  .seep-table-page .seep-timer { flex: 0 0 19px; height: 19px; margin: 2px 0; }
+  .seep-table-page .seep-timer span { line-height: 19px; }
+  .seep-table-page .seep-last-move { flex: 0 0 auto; margin: 2px 0 4px; padding: 5px 8px; }
+  .seep-table-page .seep-arena {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-rows: auto minmax(110px, 1fr) auto;
+    margin: 2px 0;
+    gap: 3px;
+  }
+  .seep-table-page .seep-arena[data-seats='2'] { grid-template-rows: auto minmax(110px, 1fr) auto; }
+  .seep-table-page .seep-floor { min-height: 110px; height: 100%; gap: 5px; padding: 24px 4px 8px; }
+  .seep-table-page .seep-floor-item { min-height: 64px; }
+  .seep-table-page .seep-floor-item.seep-house { min-height: 82px; margin-top: 34px; }
+  .seep-table-page .seep-floor-item.seep-house::before { top: -32px; height: 32px; }
+  .seep-table-page .seep-floor-item.seep-house::after { top: -42px; }
+  .seep-table-page .seep-house-value { top: -30px; width: 26px; height: 26px; font-size: 15px; }
+  .seep-table-page .seep-dock { flex: 0 0 auto; position: static; margin: 2px -2px 0; padding: 3px 2px max(4px, env(safe-area-inset-bottom)); }
+  .seep-table-page .seep-hand-wrap { padding: 3px 4px 4px; }
+  .seep-table-page .seep-hand-heading { font-size: 9px; }
+  .seep-table-page .seep-hand-groups { min-height: 78px; padding: 18px 8px 5px; }
+  .seep-table-page .seep-card { flex-basis: 48px; width: 48px; height: 68px; }
+  .seep-table-page .seep-card small { font-size: 12px; }
+  .seep-table-page .seep-card b { font-size: 22px; }
+  .seep-table-page .seep-hand-group + .seep-hand-group,
+  .seep-table-page .seep-hand-group .seep-card + .seep-card { margin-left: -17px; }
+  .seep-table-page .seep-action-bar { gap: 4px; margin-top: 4px; }
+  .seep-table-page .seep-action-bar > span { display: none; }
+  .seep-table-page .seep-action-button { flex: 1 1 22%; min-height: 39px; padding: 5px 3px; font-size: 9px; }
+  .seep-table-page .seep-score-history,
+  .seep-table-page .seep-rules { display: none; }
+
+  .seep-chat-float {
+    position: fixed;
+    z-index: 90;
+    top: 50%;
+    left: max(6px, env(safe-area-inset-left));
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  .seep-chat-float-btn {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 48px;
+    min-height: 44px;
+    border: 1px solid #c9a84f;
+    border-radius: 0 12px 12px 0;
+    background: #09170feF;
+    color: #f1d77d;
+    font-size: 19px;
+    box-shadow: 0 4px 15px #0009;
+    pointer-events: auto;
+  }
+  .seep-chat-float-btn i {
+    position: absolute;
+    top: -5px;
+    right: -6px;
+    min-width: 18px;
+    padding: 1px 4px;
+    border-radius: 9px;
+    background: var(--seep-red);
+    color: #fff;
+    font: 900 10px/14px Inter, Arial, sans-serif;
+    font-style: normal;
+  }
+  .seep-chat-popup {
+    position: absolute;
+    top: 50%;
+    left: 50px;
+    display: flex;
+    flex-direction: column;
+    width: min(330px, calc(100vw - 66px));
+    max-height: min(70vh, 560px);
+    max-height: min(70dvh, 560px);
+    overflow: hidden;
+    border: 1px solid #7c704a;
+    background: linear-gradient(160deg, #182a1d, #0b140e);
+    box-shadow: 0 12px 34px #000c;
+    transform: translateY(-50%);
+    pointer-events: auto;
+  }
+  .seep-chat-popup > header { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-bottom: 1px solid #ffffff1a; color: #f1e7cd; font-size: 10px; letter-spacing: .1em; }
+  .seep-chat-popup > header button { width: 34px; min-height: 34px; border: 1px solid #59634a; background: #0a1710; color: #fff; font-size: 20px; }
+  .seep-chat-popup .seep-chat-feed { flex: 1 1 auto; min-height: 42px; max-height: 25dvh; gap: 4px; padding: 6px; }
+  .seep-chat-popup .seep-chat-message { padding: 5px 6px; font-size: 11px; }
+  .seep-chat-popup .seep-reactions { flex: 0 0 auto; gap: 3px; padding: 4px 6px; }
+  .seep-chat-popup .seep-reactions button { width: 36px; min-height: 36px; }
+  .seep-chat-popup .seep-talk-presets { flex: 0 0 auto; max-height: 12dvh; gap: 4px; padding: 0 6px 4px; }
+  .seep-chat-popup .seep-talk-presets button { padding: 4px 6px; font-size: 10px; }
+  .seep-chat-popup .seep-chat-form { flex: 0 0 auto; padding: 4px 6px 6px; }
+  .seep-chat-popup .seep-chat-form input { min-height: 36px; padding: 5px 7px; font-size: 16px; }
+  .seep-chat-popup .seep-chat-form button { min-height: 36px; }
+}

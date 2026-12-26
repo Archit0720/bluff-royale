@@ -410,12 +410,6 @@ class AuthService:
                     "seep_games": len(seep_matches),
                     "seep_wins": seep_wins,
                     "teen_patti_wins": teen_patti_wins,
-                    "teen_patti_top_ups": sum(
-                        row.get("top_ups", 0) for row in own_rows
-                    ),
-                    "teen_patti_top_up_coins": sum(
-                        row.get("top_up_coins", 0) for row in own_rows
-                    ),
                     "teen_patti_won": sum(row.get("payout", 0) for row in own_rows),
                     "teen_patti_net": sum(row.get("net", 0) for row in own_rows),
                     "teen_patti_lost": sum(row.get("lost", 0) for row in own_rows),

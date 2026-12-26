@@ -6,15 +6,15 @@
 
 /* ---------- Page shell ---------- */
 main.game.bl-game{
-  min-height:100vh;min-height:100dvh;
-  overflow:visible;overflow-x:clip;
+  height:100vh;height:100dvh;min-height:0;
+  overflow:hidden;
   padding-inline:0;
   background:radial-gradient(circle at 50% 30%,#133c2a,#030806 75%);
   display:flex;flex-direction:column;
   overflow-wrap:anywhere;
 }
-main.game.bl-game>.rt-stage{flex:none}
-main.game.bl-game>.hud{margin-top:auto}
+main.game.bl-game>.rt-stage{flex:1 1 auto;min-height:210px;height:clamp(210px,42dvh,380px)}
+main.game.bl-game>.hud{flex:0 0 auto;margin-top:0}
 .game.bl-game header{
   height:auto;min-height:54px;flex-wrap:wrap;gap:6px 10px;
   padding:max(6px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 6px max(14px,env(safe-area-inset-left));
@@ -99,36 +99,29 @@ main.game.bl-game>.hud{margin-top:auto}
 .game.bl-game .bl-actions .playbtn{flex:1.4 1 0}
 .game.bl-game .bl-actions button:disabled{cursor:not-allowed}
 .game.bl-game .bl-actions .bluff:not(:disabled){box-shadow:0 0 18px #ae352f88}
-.game.bl-game .bl-actions .bl-chat-toggle{position:relative;flex:0 0 52px;max-width:52px;background:#13261b;border:1px solid #8e773e;color:#fff;font-size:1.25rem;padding:0}
+.game.bl-game>.bl-chat-toggle{position:fixed;top:50%;left:max(8px,env(safe-area-inset-left));z-index:46;display:grid;place-items:center;width:48px;height:52px;padding:0;border:1px solid #8e773e;border-radius:0 12px 12px 0;background:#13261bf2;color:#fff;font-size:1.25rem;transform:translateY(-50%);cursor:pointer}
 .bl-unread{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#bd3d37;color:#fff;font:800 .68rem/20px Inter,Arial,sans-serif;text-align:center;font-style:normal}
 .motion .bl-unread{animation:bl-pop .35s cubic-bezier(.2,1.5,.4,1)}
 @media(max-width:380px){.game.bl-game .bl-actions{gap:5px}.game.bl-game .bl-actions button{padding-inline:4px}}
 
-/* ---------- Chat / reactions bottom sheet ---------- */
-.bl-sheet-scrim{position:fixed;inset:0;z-index:44;background:#02060466}
+/* ---------- Chat / reactions popup ---------- */
 .bl-sheet{
-  position:fixed;z-index:45;left:0;right:0;bottom:0;
-  max-height:min(78vh,640px);max-height:min(78dvh,640px);overflow-y:auto;overscroll-behavior:contain;
-  padding:8px max(14px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
-  border:1px solid #8e773e;border-bottom:0;border-radius:18px 18px 0 0;
-  background:linear-gradient(#0f2217,#07120c);box-shadow:0 -14px 40px #000c;
-  animation:bl-sheet-up .28s cubic-bezier(.2,.9,.3,1) both;
+  position:fixed;z-index:45;top:50%;bottom:auto;left:max(62px,calc(env(safe-area-inset-left) + 58px));right:auto;
+  display:grid;gap:8px;width:min(340px,calc(100vw - 74px));
+  max-height:min(76vh,620px);max-height:min(76dvh,620px);overflow-y:auto;overscroll-behavior:contain;
+  padding:10px;
+  border:1px solid #8e773e;border-radius:16px;
+  background:linear-gradient(#0f2217,#07120c);box-shadow:0 14px 40px #000c;
+  transform:translateY(-50%);animation:bl-popup-in .2s ease-out both;
 }
-@keyframes bl-sheet-up{from{transform:translateY(100%)}to{transform:none}}
-.bl-sheet-head{position:sticky;top:-8px;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0 8px;margin-bottom:4px;background:#0f2217;color:#e3b94f;letter-spacing:.12em;font-size:.78rem}
-.bl-sheet-grip{position:absolute;top:2px;left:50%;width:42px;height:4px;border-radius:2px;background:#6c6240;transform:translateX(-50%)}
+@keyframes bl-popup-in{from{opacity:0;transform:translateY(-50%) scale(.96)}to{opacity:1;transform:translateY(-50%) scale(1)}}
+.bl-sheet-head{position:sticky;top:-10px;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0 6px;background:#0f2217;color:#e3b94f;letter-spacing:.12em;font-size:.78rem}
 .bl-sheet-close{min-width:44px;min-height:44px;border-radius:50%;border:1px solid #4c574f;background:#13261b;color:#ddd;cursor:pointer}
 .bl-sheet .emote-bar{margin-top:2px}
 .bl-sheet .emote-bar button{min-width:44px;min-height:44px}
-.bl-sheet .table-chat{width:100%;max-width:none;margin-inline:0}
-.bl-sheet .table-chat-message{animation:bl-msg-in .35s ease-out both}
-.bl-sheet .dialogue-presets button,.bl-sheet .social-shortcuts button,.bl-sheet .custom-dialogue button{min-height:44px}
+.bl-sheet .table-chat{width:100%;max-width:none;margin-inline:0;padding:0;border:0;background:transparent}
+.bl-sheet .dialogue-presets button,.bl-sheet .custom-dialogue button{min-height:44px}
 .bl-sheet .custom-dialogue input{min-height:44px;min-width:0}
-@keyframes bl-msg-in{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
-@media(min-width:900px){
-  .bl-sheet-scrim{background:transparent}
-  .bl-sheet{left:auto;right:18px;bottom:84px;width:min(420px,40vw);border-bottom:1px solid #8e773e;border-radius:16px;max-height:min(70vh,620px);max-height:min(70dvh,620px)}
-}
 @keyframes bl-pop{from{transform:scale(0)}to{transform:scale(1)}}
 
 /* ---------- Card flyers (hand -> pile) ---------- */
@@ -247,17 +240,19 @@ main.game.bl-game>.hud{margin-top:auto}
 
 /* ---------- Landscape phones ---------- */
 @media(max-height:520px) and (orientation:landscape){
+  main.game.bl-game{height:100vh;height:100dvh}
   .game.bl-game .cards.bl-hand{padding-top:20px}
   .game.bl-game .cards.bl-hand button{height:84px}
   .game.bl-game .hud .message{padding:4px 10px}
-  .bl-sheet{max-height:92vh;max-height:92dvh;left:auto;width:min(480px,60vw);border-radius:16px 0 0 0}
+  main.game.bl-game>.rt-stage{height:clamp(180px,36dvh,300px);min-height:180px}
+  .bl-sheet{max-height:92vh;max-height:92dvh}
   .bl-reveal-card{gap:8px}
   .bl-flip{height:80px;width:54px}
 }
 
 /* ---------- Reduced motion ---------- */
 @media(prefers-reduced-motion:reduce){
-  .bl-fx,.bl-fx *,.motion .bl-turn.mine,.motion .bl-unread,.bl-sheet,.bl-sheet .table-chat-message,.bl-confirm,.bl-shake,.bl-dealing .bl-hand button,.bl-flyer{animation:none!important}
+  .bl-fx,.bl-fx *,.motion .bl-turn.mine,.motion .bl-unread,.bl-sheet,.bl-confirm,.bl-shake,.bl-dealing .bl-hand button,.bl-flyer{animation:none!important}
   .bl-flip-inner,.bl-meter i{transition:none}
   .bl-confetti{display:none}
 }

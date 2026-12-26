@@ -158,7 +158,7 @@ export const api = {
     post(`/teen-patti/rooms/${gameId}/spectate/leave`, {}),
   teenPattiAction: (
     gameId: string,
-    action: 'see' | 'chaal' | 'double' | 'fold' | 'show' | 'accept_show' | 'decline_show' | 'top_up',
+    action: 'see' | 'chaal' | 'double' | 'fold' | 'show' | 'accept_show' | 'decline_show',
   ) => post(`/teen-patti/rooms/${gameId}/action`, { action }),
   teenPattiEmote: (gameId: string, emote: string) =>
     post(`/teen-patti/rooms/${gameId}/emote`, { emote }),
@@ -215,8 +215,8 @@ export const api = {
   ) => post(`/seep/rooms/${gameId}/action`, { action, card, floor_ids, house_value }),
   seepRematch: (gameId: string) =>
     post(`/seep/rooms/${gameId}/rematch`, {}),
-  seepNextDeal: (gameId: string) =>
-    post(`/seep/rooms/${gameId}/next-deal`, {}),
+  seepNextDeal: (gameId: string, dealer_player_id?: string) =>
+    post(`/seep/rooms/${gameId}/next-deal`, { dealer_player_id }),
   seepChat: (gameId: string, text: string) =>
     post(`/seep/rooms/${gameId}/chat`, { text }),
   seepEmote: (gameId: string, emote: string) =>

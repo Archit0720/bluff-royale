@@ -272,7 +272,8 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
   const [popup, setPopup] = useState<{ key: string; name: string; text: string } | null>(null);
   const [showReveal, setShowReveal] = useState<any>(null);
   const [dealing, setDealing] = useState(false);
-  const [dialog, setDialog] = useState<null | 'scores' | 'recharge' | 'topup' | 'talk'>(null);
+  const [dialog, setDialog] = useState<null | 'scores'>(null);
+  const [chatOpen, setChatOpen] = useState(false);
   const [tosses, setTosses] = useState<Toss[]>([]);
   const [potPulse, setPotPulse] = useState(0);
   const [burst, setBurst] = useState<{ key: string; winnerId: string; mine: boolean } | null>(null);
@@ -489,7 +490,6 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
         case 'show_requested': sfx('reveal'); haptic('warning'); break;
         case 'show_declined': sfx('fold'); break;
         case 'show_resolved': sfx('reveal'); haptic('reveal'); break;
-        case 'top_up': sfx('coin'); haptic('chip'); break;
         default: break;
       }
     });
@@ -570,7 +570,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
     setSession({ gameId: joined.game_id, playerId: '', spectating: true });
   }
 
-  async function act(action: 'see' | 'chaal' | 'double' | 'fold' | 'show' | 'accept_show' | 'decline_show' | 'top_up') {
+  async function act(action: 'see' | 'chaal' | 'double' | 'fold' | 'show' | 'accept_show' | 'decline_show') {
     haptic(action === 'see' ? 'select' : action === 'fold' || action === 'decline_show' ? 'warning' : action === 'double' ? 'chip' : 'confirm');
     sfx(action === 'see' ? 'tap' : 'confirm');
     await run(() => api.teenPattiAction(session!.gameId, action));
@@ -654,7 +654,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
           <input id="tp-code" aria-label="Room code" className="code" autoCapitalize="characters" value={code} maxLength={5} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="ROOM CODE" />
           <button type="button" className="dark tpv-entry-btn" disabled={!name.trim() || code.length !== 5 || busy} onClick={() => void run(joinRoom, false)}>JOIN TABLE</button>
           <button type="button" className="spectate-button tpv-entry-btn" disabled={code.length !== 5 || busy} onClick={() => void run(spectateRoom, false)}>SPECTATE BY CODE</button>
-          <small>2–8 players · match lengths of 3, 5, or 10 hands · 3 free top-ups per match</small>
+          <small>2–8 players · 100 coins per player · no coin top-ups</small>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>
@@ -679,6 +679,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
         <QuickMatchLobby
           gameType="teen_patti"
           gameLabel="TEEN PATTI"
+          matchNote={`Match length · ${room.hands_limit} hands · 100 starting coins`}
           icon="♛"
           roomCode={session.gameId}
           room={room}
@@ -728,7 +729,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
           ) : !room.is_spectator
             ? <p className="waiting-host">WAITING FOR THE HOST TO START</p>
             : null}
-          <small>Three cards · 20 starting coins · 1-coin boot per hand · three free top-ups per match · no real-money play</small>
+          <small>Three cards · 100 starting coins · 1-coin boot per hand · no top-ups · no real-money play</small>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>
@@ -779,13 +780,13 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
               <article key={player.id} className={index === 0 ? 'lead' : ''}>
                 <div>
                   <b>{index + 1}. {player.name}</b>
-                  <small>{player.coins} coins left · {player.top_ups} top-ups · {player.contributed} staked · {player.payout} won</small>
+                  <small>{player.coins} coins left · {player.contributed} staked · {player.payout} won</small>
                 </div>
                 <strong className={player.net >= 0 ? 'tp-positive' : 'tp-negative'}>{player.net > 0 ? '+' : ''}{player.net}</strong>
               </article>
             ))}
           </div>
-          <p className="tpv-fine">Standings rank gameplay net. Free top-ups are tracked separately and have no cash value.</p>
+          <p className="tpv-fine">Standings rank gameplay net. Coins have no cash value.</p>
           <div className="tpv-final-actions">
             {isQuick && !session.spectating && (
               <button type="button" className="tpv-btn gold" disabled={busy || searching} onClick={() => void startQuickMatch()}>{searching ? 'FINDING TABLE…' : 'PLAY AGAIN'}</button>
@@ -823,7 +824,6 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
       : game.current_player_id;
   const activePlayer = tablePlayers.find((player) => player.id === activeId);
   const inHandCount = game.players.filter((player: any) => !player.folded && !player.eliminated).length;
-  const recent = (game.recent_emotes || []).slice(0, 5).reverse();
   const hasCards = !!game.your_hand?.length;
   const displayHand: Array<string | undefined> = hasCards ? game.your_hand : [undefined, undefined, undefined];
   const handNo = room.hands_played + (handComplete ? 0 : 1);
@@ -837,8 +837,6 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
         : handComplete
           ? 'HAND COMPLETE'
           : isTurn ? 'YOUR TURN' : `${activePlayer?.name || 'A player'} IS PLAYING`;
-  const topUpsLeft = ownPlayer?.top_ups_left ?? 0;
-  const canTopUp = game.available_actions.includes('top_up') && topUpsLeft > 0;
 
   const seatNodes = tablePlayers.map((player, index) => {
     const rel = (index - selfIndex + count) % count;
@@ -902,6 +900,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
         <button type="button" className="tpv-exit" onClick={() => void leaveRoom()}>← EXIT</button>
         <b>♛ TEEN PATTI</b>
         <span className="tpv-room">{isQuick ? 'QUICK MATCH' : <>ROOM <strong>{session.gameId}</strong></>}</span>
+        <button type="button" className="tpv-header-scores" aria-label="Open table scores" onClick={() => setDialog('scores')}>▤</button>
       </header>
       <div className="tpv-sr" role="status" aria-live="assertive">{needsMe ? (incomingShow ? 'A show was requested. Answer it.' : 'Your turn.') : ''}</div>
       <ShowdownReveal result={showReveal} onClose={() => setShowReveal(null)} selfId={selfId} />
@@ -963,26 +962,8 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
             {!isSpectating && !isQuick && <RoomInvitePanel gameType="teen_patti" roomCode={session.gameId} />}
             <div className="tpv-chips-row">
               <button type="button" className="tpv-pill" onClick={() => { haptic('tap'); setDialog('scores'); }}>TABLE SCORES <span>{room.hands_played}/{room.hands_limit}</span></button>
-              {!isSpectating && <button type="button" className="tpv-pill" onClick={() => { haptic('tap'); setDialog('recharge'); }}>RECHARGE &amp; POT STATUS</button>}
               {!!room.spectators?.length && <span className="tpv-pill static">{room.spectators.length} WATCHING</span>}
             </div>
-            <div className="tpv-emotes" role="group" aria-label="Send a table reaction">
-              {emotes.map(([key, symbol]) => <button type="button" key={key} aria-label={`Send ${key}`} disabled={busy} onClick={() => void sendEmote(key)}>{symbol}</button>)}
-            </div>
-            <section className="tpv-chat" aria-label="Table chat">
-              <div className="tpv-chat-head"><b>TABLE CHAT</b><span>LAST FIVE</span></div>
-              <div className="tpv-chat-feed" role="log" aria-live="polite">
-                {recent.length ? recent.map((item: any) => {
-                  const author = room.players.find((player: any) => player.id === item.player_id)?.name || item.player_name || 'Player';
-                  const text = item.kind === 'custom' ? item.custom_text
-                    : item.kind === 'dialogue' ? tableTalk.find(([k]) => k === item.dialogue)?.[1]
-                      : item.kind === 'system' ? 'LEFT THE TABLE'
-                        : emotes.find(([k]) => k === item.emote)?.[1];
-                  return <div key={`${item.player_id}-${item.created_at}`}><b>{author}</b><span>{text || 'Reacted'}</span></div>;
-                }) : <small>No recent messages or reactions.</small>}
-              </div>
-              <button type="button" className="tpv-pill wide" onClick={() => { haptic('tap'); setDialog('talk'); }}>▤ TABLE TALK</button>
-            </section>
           </aside>
         </div>
       </div>
@@ -993,7 +974,7 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
           <div className="tpv-turn">
             <span className="tpv-turn-label">{turnLabel}</span>
             {!isSpectating && (
-              <span className="tpv-balance">BALANCE <b>{ownPlayer?.coins ?? 0}</b> · TOP-UPS <b>{topUpsLeft}</b> · BLIND PLAYS <b>{Math.max(0, 2 - (ownPlayer?.blind_plays || 0))}</b></span>
+              <span className="tpv-balance">BALANCE <b>{ownPlayer?.coins ?? 0}</b> · BLIND PLAYS <b>{Math.max(0, 2 - (ownPlayer?.blind_plays || 0))}</b></span>
             )}
           </div>
           {secLeft !== null && game.status === 'playing' && !handComplete && (
@@ -1032,7 +1013,6 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
           <div className="tpv-actions">
             <button type="button" className="tpv-btn gold" disabled={busy} onClick={() => void act('accept_show')}>ACCEPT SHOW</button>
             {game.available_actions.includes('decline_show') && <button type="button" className="tpv-btn dark" disabled={busy} onClick={() => void act('decline_show')}>DECLINE SHOW</button>}
-            {canTopUp && <button type="button" className="tpv-btn topup" disabled={busy} onClick={() => { haptic('select'); setDialog('topup'); }}>+20 FREE COINS</button>}
           </div>
         )}
 
@@ -1041,11 +1021,36 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
             {game.available_actions.includes('chaal') && <button type="button" className="tpv-btn gold big" disabled={busy} onClick={() => void act('chaal')}>CHAAL · {game.call_amount}</button>}
             {game.available_actions.includes('double') && <button type="button" className="tpv-btn double" disabled={busy} onClick={() => void act('double')}>DOUBLE TO {game.current_stake * 2} · {game.double_amount}</button>}
             {game.available_actions.includes('show') && <button type="button" className="tpv-btn show" disabled={busy} onClick={() => void act('show')}>{inHandCount === 2 ? 'FORCED SHOWDOWN' : `SHOW · ${game.next_show_target_name}`}</button>}
-            {canTopUp && <button type="button" className="tpv-btn topup" disabled={busy} onClick={() => { haptic('select'); setDialog('topup'); }}>+20 FREE COINS</button>}
             {game.available_actions.includes('fold') && <button type="button" className="tpv-btn fold" disabled={busy} onClick={() => void act('fold')}>FOLD</button>}
           </div>
         )}
       </section>
+
+      <aside className="tpv-chat-float">
+        <button
+          type="button"
+          className="tpv-chat-launcher"
+          aria-expanded={chatOpen}
+          aria-controls="tpv-chat-popover"
+          aria-label={chatOpen ? 'Close table chat' : 'Open table chat and reactions'}
+          onClick={() => { haptic('tap'); setChatOpen((open) => !open); }}
+        >💬</button>
+        {chatOpen && (
+          <section id="tpv-chat-popover" className="tpv-chat-popover" aria-label="Table chat and reactions">
+            <header><b>TABLE CHAT</b><button type="button" aria-label="Close table chat" onClick={() => setChatOpen(false)}>×</button></header>
+            <div className="tpv-emotes" role="group" aria-label="Send a table reaction">
+              {emotes.map(([key, symbol]) => <button type="button" key={key} aria-label={`Send ${key}`} disabled={busy} onClick={() => void sendEmote(key)}>{symbol}</button>)}
+            </div>
+            <div className="tpv-talk">
+              {tableTalk.map(([key, line]) => <button type="button" key={key} disabled={busy} onClick={() => void sendDialogue({ dialogue: key })}>{line}</button>)}
+            </div>
+            <form className="tpv-talk-form" onSubmit={(event) => { event.preventDefault(); if (customText.trim()) void sendDialogue({ custom_text: customText.trim() }); }}>
+              <input aria-label="Custom message" value={customText} maxLength={120} placeholder="Say something…" onChange={(event) => setCustomText(event.target.value)} />
+              <button type="submit" className="tpv-btn gold" disabled={busy || !customText.trim()}>SEND</button>
+            </form>
+          </section>
+        )}
+      </aside>
 
       {/* dialogs */}
       {dialog === 'scores' && (
@@ -1076,47 +1081,6 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
         </Dialog>
       )}
 
-      {dialog === 'recharge' && (
-        <Dialog labelledBy="tp-recharge-title" onClose={() => setDialog(null)}>
-          <button type="button" className="tpv-dialog-close" aria-label="Close recharge status" onClick={() => setDialog(null)}>×</button>
-          <h2 id="tp-recharge-title">RECHARGE &amp; POT STATUS</h2>
-          <div className="tpv-list">
-            {game.players.map((player: any) => (
-              <article key={player.id}>
-                <b>{player.id === selfId ? 'YOU' : player.name}</b>
-                <small>{player.top_ups} / 3 top-ups · {player.contributed} coins in pot</small>
-              </article>
-            ))}
-          </div>
-          <button type="button" className="tpv-btn dark" onClick={() => setDialog(null)}>CLOSE</button>
-        </Dialog>
-      )}
-
-      {dialog === 'topup' && (
-        <Dialog labelledBy="tp-topup-title" onClose={() => setDialog(null)}>
-          <button type="button" className="tpv-dialog-close" aria-label="Cancel top-up" onClick={() => setDialog(null)}>×</button>
-          <h2 id="tp-topup-title">+20 FREE COINS</h2>
-          <p className="tpv-fine">Top up your stack with virtual coins. You have <b>{topUpsLeft}</b> free top-up{topUpsLeft === 1 ? '' : 's'} left this match. Coins have no cash value.</p>
-          <div className="tpv-dialog-actions">
-            <button type="button" className="tpv-btn gold" disabled={busy || !canTopUp} onClick={async () => { await act('top_up'); setDialog(null); }}>TAKE 20 COINS</button>
-            <button type="button" className="tpv-btn dark" onClick={() => setDialog(null)}>NOT NOW</button>
-          </div>
-        </Dialog>
-      )}
-
-      {dialog === 'talk' && (
-        <Dialog labelledBy="tp-talk-title" onClose={() => setDialog(null)} wide>
-          <button type="button" className="tpv-dialog-close" aria-label="Close table talk" onClick={() => setDialog(null)}>×</button>
-          <h2 id="tp-talk-title">TABLE TALK</h2>
-          <div className="tpv-talk">
-            {tableTalk.map(([key, line]) => <button type="button" key={key} disabled={busy} onClick={() => { void sendDialogue({ dialogue: key }); setDialog(null); }}>{line}</button>)}
-          </div>
-          <form className="tpv-talk-form" onSubmit={(event) => { event.preventDefault(); if (customText.trim()) { void sendDialogue({ custom_text: customText.trim() }); setDialog(null); } }}>
-            <input aria-label="Custom message" value={customText} maxLength={120} placeholder="Say something to the table…" onChange={(event) => setCustomText(event.target.value)} />
-            <button type="submit" className="tpv-btn gold" disabled={busy || !customText.trim()}>SEND</button>
-          </form>
-        </Dialog>
-      )}
     </main>
   );
 }

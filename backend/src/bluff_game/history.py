@@ -334,8 +334,6 @@ class History:
                 "user_id": room.seat_users.get(player.id),
                 "name": player.name,
                 "coins": player.coins,
-                "top_ups": player.top_ups,
-                "top_up_coins": player.top_ups * 20,
                 "contributed": next(
                     result["contributed"]
                     for result in standings
@@ -476,10 +474,16 @@ class History:
         ]
         data = {
             "mode": room.mode,
+            "baazi_number": game.baazi_number,
+            "baazi_outcome": game.baazi_outcome,
+            "baazi_history": game.baazi_history,
             "winner_team": game.winner_team,
             "team_scores": game.team_scores,
-            "deals_played": game.hand_number,
-            "deal_history": game.deal_history,
+            "deals_played": game.hand_number - game.baazi_started_hand + 1,
+            "deal_history": [
+                deal for deal in game.deal_history
+                if deal.get("baazi_number", game.baazi_number) == game.baazi_number
+            ],
             "players": players_data,
         }
         with self.Session.begin() as session:

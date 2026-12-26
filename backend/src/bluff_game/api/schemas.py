@@ -26,7 +26,6 @@ class TeenPattiActionRequest(ActionRequest):
         "show",
         "accept_show",
         "decline_show",
-        "top_up",
     ]
 class TeenPattiStartRequest(ActionRequest):
     hands: Literal[3, 5, 10] = 5
@@ -45,6 +44,10 @@ class SeepActionRequest(ActionRequest):
     card: str = Field(min_length=2, max_length=3)
     floor_ids: list[str] = Field(default_factory=list, max_length=52)
     house_value: int | None = Field(default=None, ge=9, le=13)
+
+
+class SeepNextDealRequest(ActionRequest):
+    dealer_player_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class SeepChatRequest(ActionRequest):

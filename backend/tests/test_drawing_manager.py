@@ -7,7 +7,11 @@ from bluff_game.api.drawing_manager import (
     DrawingManager,
     DrawingPlayer,
     DrawingRoom,
+    _bot_sketch,
 )
+from bluff_game.avatars import FREE_AVATARS
+from bluff_game.bot_identities import bot_identity
+from bluff_game.drawing_words import PROMPTS
 from bluff_game.storage.room_store import MemoryRoomStore
 
 
@@ -53,7 +57,10 @@ async def test_bot_drawer_generates_a_sketch():
     assert changed
     assert room.status == "playing"
     assert room.word == "house"
-    assert room.strokes
+    assert len(room.strokes) == 1
+    assert room.bot_drawing_plan
+    manager._run_bot_drawing(room, room.turn_started_at + 6)
+    assert len(room.strokes) > 1
     assert all(
         0 <= point[axis] <= 1
         for stroke in room.strokes
@@ -122,3 +129,32 @@ async def test_drawing_resets_quick_match_missed_turn_streak():
     )
 
     assert player.id not in room.missed_turns
+
+
+def test_bot_sketches_are_word_specific():
+    assert _bot_sketch("house") != _bot_sketch("guitar")
+    assert _bot_sketch("pizza") != _bot_sketch("banana")
+    assert _bot_sketch("sailboat") != _bot_sketch("electric guitar")
+
+
+def test_every_prompt_has_a_valid_bot_sketch():
+    for word in PROMPTS:
+        sketch = _bot_sketch(word)
+        assert sketch, word
+        assert all(
+            0 <= point[axis] <= 1
+            for stroke in sketch
+            for point in stroke["points"]
+            for axis in ("x", "y")
+        ), word
+
+
+def test_bots_receive_random_free_local_avatars():
+    bots = [
+        bot_identity(seed=seed)
+        for seed in ("bot-avatar-a", "bot-avatar-b", "bot-avatar-c")
+    ]
+
+    assert all(bot["avatar_id"] in FREE_AVATARS for bot in bots)
+    assert all(bot["picture"].startswith("data:image/svg+xml;base64,") for bot in bots)
+    assert len({bot["avatar_id"] for bot in bots}) > 1

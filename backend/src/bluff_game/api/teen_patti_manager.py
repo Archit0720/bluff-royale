@@ -310,6 +310,7 @@ class TeenPattiManager:
 
             if candidate is None:
                 room, player = await self.create(user_id, player_name, profile)
+                room.hands_limit = random.choice((3, 5, 10))
                 open_search(room, now)
                 await self.save(room)
                 return room, player
@@ -451,7 +452,6 @@ class TeenPattiManager:
                 player.cards = ()
                 player.seen = False
                 player.folded = False
-                player.top_ups = 0
                 player.contributed = 0
                 player.payout = 0
                 player.eliminated = False
@@ -490,8 +490,6 @@ class TeenPattiManager:
                         "id": player.id,
                         "name": player.name,
                         "coins": player.coins,
-                        "top_ups": player.top_ups,
-                        "top_up_coins": player.top_ups * 20,
                         "contributed": player.contributed,
                         "payout": player.payout,
                         "net": player.payout - player.contributed,
@@ -661,8 +659,6 @@ class TeenPattiManager:
                 "id": player.id,
                 "name": player.name,
                 "coins": player.coins,
-                "top_ups": player.top_ups,
-                "top_up_coins": player.top_ups * 20,
                 "contributed": 0,
                 "payout": 0,
                 "eliminated": player.eliminated,

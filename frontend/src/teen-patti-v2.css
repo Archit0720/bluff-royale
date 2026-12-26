@@ -61,6 +61,19 @@
 
 .tpv-header strong { color: #f2d879; }
 .tpv-room { text-align: right; overflow-wrap: anywhere; font-weight: 800; letter-spacing: .1em; }
+.tpv-header-scores { display: none; }
+.tpv-chat-float { position: fixed; z-index: 50; top: 50%; left: max(8px, env(safe-area-inset-left)); display: block; transform: translateY(-50%); pointer-events: none; }
+.tpv-chat-launcher { display: grid; place-items: center; width: 48px; height: 52px; min-height: 44px; border: 1px solid #c9a84f; border-radius: 0 12px 12px 0; background: #09170fee; color: #f1d77d; font-size: 20px; box-shadow: 0 4px 15px #0009; pointer-events: auto; }
+.tpv-chat-popover { position: absolute; top: 50%; left: 54px; display: grid; gap: 8px; width: min(340px, calc(100vw - 76px)); max-height: min(70vh, 560px); max-height: min(70dvh, 560px); padding: 10px; overflow-y: auto; border: 1px solid #796538; border-radius: 12px; background: radial-gradient(ellipse at 50% 0, #315c38, #07120c 82%); box-shadow: 0 12px 34px #000c; transform: translateY(-50%); pointer-events: auto; }
+.tpv-chat-popover > header { display: flex; align-items: center; justify-content: space-between; color: var(--tp-gold); font-size: 11px; letter-spacing: .1em; }
+.tpv-chat-popover > header button { width: 36px; min-height: 36px; border: 1px solid #3d5547; border-radius: 8px; background: #13261b; color: var(--tp-cream); font-size: 21px; }
+.tpv-chat-popover .tpv-emotes { grid-template-columns: repeat(4, minmax(36px, 1fr)); gap: 5px; }
+.tpv-chat-popover .tpv-emotes button { min-height: 40px; font-size: 19px; }
+.tpv-chat-popover .tpv-talk { gap: 5px; max-height: 24dvh; overflow-y: auto; }
+.tpv-chat-popover .tpv-talk button { min-height: 40px; padding: 7px 9px; font-size: 12px; }
+.tpv-chat-popover .tpv-talk-form { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.tpv-chat-popover .tpv-talk-form input { min-height: 42px; padding: 7px 9px; }
+.tpv-chat-popover .tpv-talk-form .tpv-btn { min-height: 42px; padding: 7px 10px; }
 
 .tpv-exit {
   min-width: 44px;
@@ -626,7 +639,6 @@
 .tpv-btn.big { min-height: 58px; font-size: 15px; }
 .tpv-btn.double { border-color: #6fb3e0; background: linear-gradient(#27567a, #17344d); }
 .tpv-btn.show { border-color: #b08ad8; background: linear-gradient(#58397c, #35224d); }
-.tpv-btn.topup { border-color: #5fcf8a; background: linear-gradient(#1f6a3f, #124227); }
 .tpv-btn.fold { border-color: #bd3d37; background: linear-gradient(#6b211e, #3f1412); }
 .tpv-btn.see { border-color: var(--tp-cream); background: #1d3a29; }
 
@@ -832,21 +844,51 @@
 
 /* ---------- phones and tablets: compact strip layout ---------- */
 @media (max-width: 860px) {
-  .tpv-table { width: 100%; aspect-ratio: auto; display: flex; flex-direction: column; padding: 14px 8px 10px; }
+  .tpv-game { min-height: 0; }
+  .tpv-scroll { overflow: hidden; }
+  .tpv-stage { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); gap: 0; padding: 4px; }
+  .tpv-main { display: flex; height: 100%; min-height: 0; flex-direction: column; gap: 0; }
+  .tpv-main > .tp-spectator-list,
+  .tpv-side { display: none; }
+  .tpv-table-wrap { flex: 1 1 auto; height: 100%; min-height: 0; padding: 0; }
+  .tpv-result { flex: 0 1 auto; max-height: 30dvh; padding: 8px; gap: 6px; overflow-y: auto; }
+  .tpv-table { width: 100%; height: 100%; min-height: 0; max-height: 100%; aspect-ratio: auto; display: flex; flex-direction: column; justify-content: space-around; padding: 6px 4px; overflow: hidden; }
   .tpv-felt { border-radius: 28px; border-width: 8px; }
-  .tpv-center { position: relative; inset: auto; order: 1; padding: 6px 4px 12px; }
+  .tpv-center { position: relative; inset: auto; order: 1; flex: 0 0 auto; gap: 4px; padding: 2px 4px 6px; }
+  .tpv-pot-value { font-size: clamp(30px, 9vw, 44px); }
+  .tpv-card { width: clamp(46px, 13vw, 62px); }
   .tpv-seats {
     position: relative;
     inset: auto;
     order: 2;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
-    gap: 8px;
-    padding: 6px 4px 4px;
+    flex: 0 1 auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-content: center;
+    gap: 4px;
+    padding: 4px 2px 2px;
   }
-  .tpv-seat { position: relative; left: auto; top: auto; width: auto; transform: none; padding-top: 9px; }
-  .tpv-crown { top: -18px; }
+  .tpv-seat { position: relative; left: auto; top: auto; width: 100%; transform: none; gap: 1px; padding: 3px 2px; }
+  .tpv-crown { top: -14px; font-size: 18px; }
+  .tpv-seat .tpv-avatar-wrap { width: 42px; height: 42px; }
+  .tpv-name { font-size: 10px; }
+  .tpv-coins { font-size: 11px; }
+  .tpv-status { font-size: 8px; }
+  .tpv-minicards { display: none; }
   .tpv-popup { top: 4px; }
+  .tpv-header-scores { display: grid; place-items: center; min-width: 40px; min-height: 40px; padding: 4px; border: 1px solid #5a4c2a; border-radius: 8px; background: #0b160f; color: #e8dcb4; font-size: 17px; }
+  .tpv-chat-float { position: fixed; z-index: 50; top: 50%; left: max(6px, env(safe-area-inset-left)); display: block; transform: translateY(-50%); pointer-events: none; }
+  .tpv-chat-launcher { display: grid; place-items: center; width: 44px; height: 48px; min-height: 44px; border: 1px solid #c9a84f; border-radius: 0 12px 12px 0; background: #09170fee; color: #f1d77d; font-size: 19px; box-shadow: 0 4px 15px #0009; pointer-events: auto; }
+  .tpv-chat-popover { position: absolute; top: 50%; left: 50px; display: grid; gap: 6px; width: min(320px, calc(100vw - 66px)); max-height: min(70vh, 520px); max-height: min(70dvh, 520px); padding: 8px; overflow-y: auto; border: 1px solid #796538; border-radius: 12px; background: radial-gradient(ellipse at 50% 0, #315c38, #07120c 82%); box-shadow: 0 12px 34px #000c; transform: translateY(-50%); pointer-events: auto; }
+  .tpv-chat-popover > header { display: flex; align-items: center; justify-content: space-between; color: var(--tp-gold); font-size: 11px; letter-spacing: .1em; }
+  .tpv-chat-popover > header button { width: 34px; min-height: 34px; border: 1px solid #3d5547; border-radius: 8px; background: #13261b; color: var(--tp-cream); font-size: 21px; }
+  .tpv-chat-popover .tpv-emotes { grid-template-columns: repeat(4, minmax(36px, 1fr)); gap: 4px; }
+  .tpv-chat-popover .tpv-emotes button { min-height: 38px; font-size: 18px; }
+  .tpv-chat-popover .tpv-talk { gap: 4px; max-height: 22dvh; overflow-y: auto; }
+  .tpv-chat-popover .tpv-talk button { min-height: 36px; padding: 6px 8px; font-size: 11px; }
+  .tpv-chat-popover .tpv-talk-form { grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+  .tpv-chat-popover .tpv-talk-form input { min-height: 38px; padding: 6px 8px; }
+  .tpv-chat-popover .tpv-talk-form .tpv-btn { min-height: 38px; padding: 6px 9px; }
   .tpv-seat .player-action-popover {
     position: fixed;
     top: auto;
@@ -884,9 +926,25 @@
 }
 
 @media (max-width: 360px) {
-  .tpv-actions { grid-template-columns: minmax(0, 1fr); }
-  .tpv-seats { grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); }
+  .tpv-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tpv-seats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tpv-talk-form { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-height: 600px) and (min-width: 600px) and (max-width: 1000px) {
+  .tpv-scroll { overflow: hidden; }
+  .tpv-stage { height: 100%; grid-template-columns: minmax(0, 1fr); padding: 2px 6px; }
+  .tpv-main { display: flex; height: 100%; min-height: 0; flex-direction: column; gap: 0; }
+  .tpv-main > .tp-spectator-list,
+  .tpv-side { display: none; }
+  .tpv-table-wrap { flex: 1 1 auto; min-height: 0; padding: 0; }
+  .tpv-table { width: min(100%, calc((100dvh - 190px) * 2.05)); height: 100%; aspect-ratio: auto; display: block; padding: 0; }
+  .tpv-center { position: absolute; inset: 17% 24%; padding: 0; }
+  .tpv-seats { position: absolute; inset: 0; display: block; padding: 0; }
+  .tpv-seat { position: absolute; left: var(--sx); top: var(--sy); width: clamp(70px, 10vw, 100px); transform: translate(-50%, -50%); padding: 3px; }
+  .tpv-avatar-wrap { width: 38px; height: 38px; }
+  .tpv-chat-float { display: block; }
+  .tpv-header-scores { display: grid; }
 }
 
 /* short landscape phones */

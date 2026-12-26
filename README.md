@@ -276,7 +276,7 @@ GAME PAUSED
 
 ## Spectating and room controls
 
-Signed-in users can enter a room code as a spectator before or after the game starts. Spectators appear in the lobby and can follow the public table state, but never receive a player's hand or game actions. Room hosts can remove players before the game starts; removing a player during a game forfeits their seat and cards. Rooms support up to eight players.
+Signed-in users can enter a room code as a spectator before or after the game starts. Spectators appear in the lobby and can follow the public table state, but never receive a player's hand or game actions. Room hosts can remove players before the game starts; removing a player during a game forfeits their seat and cards. Rooms support up to eight players. In hostless Quick Match, three consecutive missed turns remove a player and a bot takes over their seat; in Draw & Guess, a missed drawing turn means no strokes were submitted.
 
 The table can then be resumed.
 
@@ -315,22 +315,27 @@ The home-page **Play** button opens a game selector for Bluff Royale, Teen Patti
 
 PlayAdda friend connections use a shareable friend code rather than exposing account email or importing phone contacts. Friend requests must be accepted before either player can send an in-app room invite. Room links include the game and room code, so guests can open the matching game screen and join or spectate after signing in.
 
-Teen Patti uses three cards per player and virtual coins only. The host chooses a **3-, 5-, or 10-hand match** before dealing:
+Teen Patti uses three cards per player and virtual coins only. A private-room host chooses a **3-, 5-, or 10-hand match**; Quick Match selects the length randomly and shows it in the lobby:
 
-- Every player starts the match with **20 coins** and contributes a **1-coin boot** at the start of each hand. A random player starts; turns proceed clockwise, and balances carry between hands.
+- Every player starts the match with **100 coins** and contributes a **1-coin boot** at the start of each hand. A random player starts; turns proceed clockwise, and balances carry between hands. There are no coin top-ups.
 - The opening stake is **2 coins**. A normal *chaal* matches the stake; *double* raises it for later calls. Blind players pay half the current stake and may make at most two blind plays per hand. After that, they must see or fold. Players can privately reveal their cards at any time, not just on their turn.
 - With three or more players, a player can request a private show against the next active player clockwise. Both pay their current call amount; the weaker hand folds. A player may decline twice per hand; subsequent requests are compulsory. With two players remaining, a show is forced and the winner takes the pot, with both hands revealed to everyone.
 - Hand ranking is trail, pure sequence, sequence, color, pair, then high card. Show results explain the hand comparison; exact ties go by table seat order.
-- Each player can take at most **three free top-ups of 20 coins per match**. Top-ups do not reset between hands. A player unable to pay the next hand's boot is eliminated and can continue spectating.
-- An in-game recharge status dropdown shows every player's top-ups used and their current-hand pot contribution.
-- A leaderboard appears for four seconds after each hand, then the next hand starts automatically while the match continues. Final standings rank players by their total gameplay net; free top-ups are shown separately. The host can rematch the same table, which resets each player's balance and top-up count.
+- A player unable to pay the next hand's boot is eliminated and can continue spectating.
+- A leaderboard appears for four seconds after each hand, then the next hand starts automatically while the match continues. Final standings rank players by their total gameplay net. The host can rematch the same table, which resets each player's balance to 100 coins.
 - Signed-in users can spectate a Teen Patti room with its room code. Spectators do not receive private hands or player actions.
 
 Teen Patti coins have no cash value and cannot be purchased, withdrawn, or exchanged for real money.
 
 ## Draw & Guess
 
-Draw & Guess is a free, room-code party game with 2–8 players. Before each 60-second turn, the drawer privately chooses one of four real words or meaningful concepts from a locally curated bank of more than 1,600 prompts; if they do not choose within seven seconds, the server picks one of the four. The drawer alone sees the selected word. Guessers receive two progressively helpful, category-based hints at 20 and 40 seconds; correct guesses are scored and marked green in chat, while incorrect guesses appear red. The drawer gets a palette, three brush sizes, and a clear-canvas tool. Players rate the sketch during a seven-second window before the next turn begins automatically. In quick play, bot players also take drawing turns, and a player who times out without drawing in three turns is moved to automatic play. On phones, the board and collapsible chat share the screen. The shared canvas uses native browser drawing APIs, and its vector strokes are bounded to keep room updates lightweight; no paid drawing SDK or external media assets are required. Completed scores and drawing ratings are saved to match history.
+Draw & Guess is a free, room-code party game with 2–8 players. Before each 60-second turn, the drawer privately chooses one of four real words or meaningful concepts from a locally curated bank of more than 1,600 prompts; if they do not choose within seven seconds, the server picks one of the four. The drawer alone sees the selected word. Guessers receive two progressively helpful, category-based hints at 20 and 40 seconds; correct guesses are scored and marked green in chat, while incorrect guesses appear red. The drawer gets a palette, three brush sizes, and a clear-canvas tool. Players rate the sketch during a seven-second window before the next turn begins automatically. In quick play, bots have varied local avatars and draw word-specific sketches progressively; a player who times out without drawing in three turns is moved to automatic play. On phones, the board fits the viewport and chat opens in a compact floating popup. The shared canvas uses native browser drawing APIs, and its vector strokes are bounded to keep room updates lightweight; no paid drawing SDK or external media assets are required. Completed scores and drawing ratings are saved to match history.
+
+## Seep
+
+Seep is played with one 52-card deck in 1v1 or 2v2. In 2v2, teammates sit opposite each other. The opening player bids a value from 9 through 13 and makes the first move using that value. The 1v1 follow-up cards are dealt in two alternating batches; 2v2 deals the remaining cards according to the opener's seat.
+
+Capture matching floor cards and houses, or build a house valued 9–13 using loose floor cards and a matching card kept in hand. A team may have at most two different house values. A teammate may support a partner's house; a Pakka house cannot be increased or broken. Keep your last matching card reserved to capture your own house. Spades score their face value, other aces score 1, and the 10♦ scores 6. An opening-play sweep earns 25 points; other sweeps earn 50 except a sweep on the last play. At deal settlement, Khoti (either team scoring under 20, including bonuses) takes precedence; otherwise a Baazi ends when a team leads by at least 100 cumulative points after a deal. Baazis continue in the same room: scores reset after each Baazi, and its losing team chooses the next Baazi's dealer. For ordinary deals, the lower-scoring team deals next; tied deal scores require both teams to agree on a dealer. Scores update as captured points accrue.
 
 ---
 

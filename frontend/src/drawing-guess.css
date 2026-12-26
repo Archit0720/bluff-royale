@@ -1598,19 +1598,23 @@
 }
 
 @media (max-width: 760px) {
-  /* Keep the drawing and live chat in view together on phones. */
   .dg-game-page {
     display: flex;
     flex-direction: column;
     height: 100vh;
     height: 100dvh;
     min-height: 0;
+    padding: 0;
     overflow: hidden;
   }
 
   .dg-game-page > .dg-header {
     flex: 0 0 auto;
     min-height: 48px;
+  }
+
+  .dg-game-page > .dg-spectator-list {
+    display: none;
   }
 
   .dg-game-layout {
@@ -1624,11 +1628,13 @@
   }
 
   .dg-main-column {
+    display: flex;
+    flex-direction: column;
     flex: 1 1 0;
-    min-height: 42dvh;
+    min-width: 0;
+    min-height: 0;
     padding: 8px 10px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow: hidden;
   }
 
   .dg-round-banner {
@@ -1637,73 +1643,136 @@
     padding: 6px 10px 6px 12px;
   }
 
-  .dg-stage {
-    width: min(100%, calc((100dvh - 240px) * 1.3334));
+  .dg-round-banner > div:first-child {
+    gap: 3px;
   }
 
-  .dg-chat-panel {
-    position: static;
-    flex: 0 0 34dvh;
-    height: auto;
-    min-height: 170px;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    border-width: 1px 0 0;
-    border-radius: 14px 14px 0 0;
-    box-shadow: 0 -8px 24px #06111a99;
+  .dg-round-banner small {
+    font-size: 8px;
   }
 
-  .dg-chat-panel.dg-chat-closed {
-    flex: 0 0 auto;
+  .dg-round-banner b {
+    font-size: 12px;
+  }
+
+  .dg-board-shell {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     min-height: 0;
   }
 
+  .dg-board-heading {
+    flex: 0 0 auto;
+    min-height: 28px;
+    padding: 6px 8px;
+    font-size: 8px;
+  }
+
+  .dg-board-heading small {
+    font-size: 8px;
+  }
+
+  .dg-stage-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .dg-stage {
+    width: min(100%, calc((100dvh - 230px) * 1.3334));
+    max-height: 100%;
+    min-width: 0;
+  }
+
+  .dg-chat-panel {
+    position: fixed;
+    top: 50%;
+    left: max(8px, env(safe-area-inset-left));
+    z-index: 50;
+    flex: none;
+    width: 44px;
+    height: auto;
+    min-height: 0;
+    max-height: min(72vh, 620px);
+    max-height: min(72dvh, 620px);
+    padding: 0;
+    border: 1px solid #637984;
+    border-radius: 0 12px 12px 0;
+    box-shadow: 0 8px 24px #06111acc;
+    transform: translateY(-50%);
+  }
+
+  .dg-chat-panel.dg-chat-open {
+    width: min(340px, calc(100vw - 72px));
+    height: min(620px, 72vh);
+    height: min(620px, 72dvh);
+    min-height: 200px;
+    background: linear-gradient(160deg, #233642, #182530);
+  }
+
+  .dg-chat-panel.dg-chat-closed .dg-chat-header > div:first-child,
+  .dg-chat-panel.dg-chat-closed .dg-chat-header-actions > span,
   .dg-chat-panel.dg-chat-closed .dg-chat-body,
-  .dg-chat-panel.dg-chat-closed .dg-chat-note,
-  .dg-chat-panel.dg-chat-closed .dg-chat-form {
+  .dg-chat-panel.dg-chat-closed .dg-chat-peek {
+    display: none;
+  }
+
+  .dg-chat-header {
+    display: flex;
+    justify-content: flex-end;
+    padding: 4px;
+    border: 0;
+  }
+
+  .dg-chat-open .dg-chat-header {
+    flex: 0 0 auto;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-bottom: 1px solid #ffffff19;
+  }
+
+  .dg-chat-open .dg-chat-header > div:first-child {
+    display: grid;
+  }
+
+  .dg-chat-open .dg-chat-header-actions > span {
+    display: none;
+  }
+
+  .dg-chat-body {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .dg-chat-panel.dg-chat-open .dg-chat-note {
     display: none;
   }
 
   .dg-chat-panel.dg-chat-open {
-    flex-basis: 34dvh;
-    min-height: 170px;
-  }
-
-  .dg-chat-header {
-    padding: 4px 10px;
-  }
-
-  .dg-chat-header small,
-  .dg-chat-header-actions > span,
-  .dg-chat-note,
-  .dg-quick-reactions {
-    display: none;
+    overflow: hidden;
+    border-radius: 14px;
+    box-shadow: 0 14px 38px #06111acc;
+    transform: translateY(-50%);
   }
 
   .dg-chat-toggle {
     display: grid;
     place-items: center;
-    width: 38px;
+    width: 34px;
     height: 36px;
-    border: 1px solid #637984;
-    border-radius: 9px;
+    border: 0;
+    border-radius: 0 10px 10px 0;
     background: #2b3d48;
     color: #fff3e1;
-    font-size: 17px;
+    font-size: 18px;
   }
 
   .dg-chat-peek {
-    display: block;
-    margin: 0;
-    padding: 4px 10px;
-    overflow: hidden;
-    color: #c6d4d4;
-    font-size: 11px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: none;
   }
 
   .dg-chat-feed {
-    padding: 6px 10px;
+    padding: 8px 10px;
     gap: 5px;
   }
 
@@ -1713,32 +1782,149 @@
   }
 
   .dg-chat-form {
-    padding: 4px 10px 6px;
+    flex: 0 0 auto;
+    padding: 6px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .dg-chat-form input,
+  .dg-chat-form button {
+    min-height: 44px;
+  }
+
+  .dg-quick-reactions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    padding: 5px 8px;
+  }
+
+  .dg-quick-reactions button {
+    width: 38px;
+    height: 38px;
+  }
+
+  .dg-player-strip {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 5px;
+    overflow-x: auto;
+    margin-top: 6px;
+    padding-bottom: 2px;
+    overscroll-behavior-x: contain;
+  }
+
+  .dg-player-strip li {
+    flex: 0 0 64px;
+    gap: 2px;
+    padding: 4px 3px;
+  }
+
+  .dg-player-strip .dg-avatar {
+    width: 26px;
+    height: 26px;
+  }
+
+  .dg-player-strip .dg-avatar em {
+    font-size: 11px;
+  }
+
+  .dg-player-strip b {
+    font-size: 9px;
+  }
+
+  .dg-player-strip small {
+    font-size: 7px;
+  }
+
+  .dg-status-choosing .dg-main-column {
+    gap: 8px;
+  }
+
+  .dg-status-choosing .dg-board-shell,
+  .dg-status-choosing .dg-player-strip {
+    display: none;
+  }
+
+  .dg-word-picker {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+    padding: 12px;
+    overflow-y: auto;
+  }
+
+  .dg-word-picker h2 {
+    margin: 4px 0;
+    font-size: 20px;
+  }
+
+  .dg-word-picker p {
+    font-size: 11px;
+  }
+
+  .dg-countdown {
+    margin-top: 8px;
+  }
+
+  .dg-word-options {
+    gap: 6px;
+    margin: 8px 0 6px;
+  }
+
+  .dg-word-options button {
+    min-height: 62px;
+    padding: 8px;
+    font-size: 14px;
+  }
+
+  .dg-word-picker > small {
+    font-size: 9px;
   }
 }
 
 @media (max-width: 760px) and (orientation: landscape) {
-  .dg-game-layout {
-    flex-direction: row;
-    align-items: stretch;
+  .dg-game-page > .dg-header {
+    min-height: 40px;
   }
 
   .dg-main-column {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 0;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .dg-round-banner {
+    min-height: 42px;
+    margin-bottom: 4px;
+    padding-block: 4px;
   }
 
   .dg-stage {
-    width: min(100%, calc((100dvh - 160px) * 1.3334));
+    width: min(100%, calc((100dvh - 205px) * 1.3334));
   }
 
-  .dg-chat-panel {
-    flex: 0 0 min(34vw, 330px);
-    height: auto;
-    min-height: 0;
-    border-width: 0 0 0 1px;
-    border-radius: 0;
+  .dg-tools {
+    gap: 6px;
+    padding: 3px 6px;
+  }
+
+  .dg-colors button,
+  .dg-brush-sizes button {
+    min-height: 38px;
+    height: 38px;
+  }
+
+  .dg-colors button {
+    width: 38px;
+  }
+
+  .dg-colors button i {
+    width: 23px;
+    height: 23px;
+  }
+
+  .dg-player-strip li {
+    flex-basis: 58px;
+    padding-block: 2px;
   }
 }
 
@@ -1760,13 +1946,13 @@
   }
 
   .dg-board-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 2px;
+    align-items: center;
+    flex-direction: row;
+    gap: 4px;
   }
 
   .dg-board-heading small {
-    text-align: left;
+    text-align: right;
   }
 
   .dg-lobby-players {
@@ -1774,8 +1960,11 @@
   }
 
   .dg-rating-prompt {
-    align-items: flex-start;
-    flex-direction: column;
+    align-items: center;
+    flex-direction: row;
+    gap: 8px;
+    margin: 0 0 5px;
+    padding: 6px 9px;
   }
 
   .dg-word-options {
@@ -1802,8 +1991,12 @@
 
 @media (max-height: 480px) and (orientation: landscape) {
   .dg-stage {
-    width: min(100%, calc((100vh - 170px) * 1.3334));
-    width: min(100%, calc((100dvh - 170px) * 1.3334));
+    width: min(100%, calc((100vh - 205px) * 1.3334));
+    width: min(100%, calc((100dvh - 205px) * 1.3334));
+  }
+
+  .dg-player-strip {
+    margin-top: 3px;
   }
 }
 

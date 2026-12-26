@@ -946,7 +946,7 @@ export default function DrawingGuess({
 
   if (!game) {
     return (
-      <main className={`dg-page dg-game-page${shellClass}`}>
+      <main className={`dg-page dg-game-page dg-status-${status}${shellClass}`}>
         <div className="dg-loading" role="status">PREPARING YOUR CANVAS…</div>
       </main>
     );
@@ -1204,7 +1204,7 @@ export default function DrawingGuess({
                 aria-controls="dg-chat-feed"
                 aria-label={chatOpen ? 'Collapse chat' : 'Expand chat'}
                 onClick={() => { setChatOpen((open) => !open); haptic('tap'); }}
-              >{chatOpen ? '▾' : '▴'}{!chatOpen && messages.length > 0 ? <em>{messages.length}</em> : null}</button>
+              >{chatOpen ? '×' : '💬'}{!chatOpen && messages.length > 0 ? <em>{messages.length > 9 ? '9+' : messages.length}</em> : null}</button>
             </div>
           </div>
           {!chatOpen && lastMessage && (

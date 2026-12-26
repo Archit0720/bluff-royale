@@ -227,7 +227,6 @@ function App() {
   const [playingAgain, setPlayingAgain] = useState(false);
   const reducedMotion = usePrefersReducedMotion();
   const [customDialogue, setCustomDialogue] = useState('');
-  const [socialPanel, setSocialPanel] = useState(false);
   const [announcement, setAnnouncement] = useState<any>(null);
   const [reactionPopup, setReactionPopup] = useState<{ key: string; name: string; text: string } | null>(null);
   const [sound, setSound] = useState(localStorage.getItem('br_sound') !== 'off');
@@ -1244,7 +1243,7 @@ function App() {
           <section className="home-rules" aria-label="Game rules">
             {[
               ['♠', 'BLUFF ROYALE', 'Keep the claimed rank fixed, add face-down cards, skip, or call bluff on the latest contributor. Every turn is 25 seconds. A caught lie makes that player take the pile; a true claim makes the challenger take it.'],
-              ['♛', 'TEEN PATTI', 'Three-card hands rank from trail and pure sequence to high card. Match or raise the stake, fold weak hands, top up three times, and finish the selected 3, 5, or 10-hand match. Every turn is 25 seconds.'],
+              ['♛', 'TEEN PATTI', 'Three-card hands rank from trail and pure sequence to high card. Everyone starts with 100 coins; match or raise the stake, or fold. Quick Match randomly selects 3, 5, or 10 hands. Every turn is 25 seconds.'],
               ['✎', 'DRAW & GUESS', 'The drawer chooses one secret prompt and draws for 60 seconds (Draw & Guess keeps its 60s drawing clock). Guessers earn server-scored points; hints arrive at 20 and 40 seconds, then the drawing is rated.'],
               ['♦', 'SEEP', 'Capture loose floor cards or houses, build a 9–13 house while keeping a matching card, raise uncemented houses, and sweep the floor for bonus points. Every turn is 25 seconds.'],
             ].map(([icon, name, text]) => <article key={name}><i>{icon}</i><div><h3>{name}</h3><p>{text}</p></div></article>)}
@@ -1572,7 +1571,6 @@ function App() {
                 <article><b>{profileData.stats.teen_patti_won}</b><span>COINS WON</span></article>
                 <article><b>{profileData.stats.teen_patti_lost}</b><span>COINS LOST</span></article>
                 <article><b>{profileData.stats.teen_patti_net > 0 ? '+' : ''}{profileData.stats.teen_patti_net}</b><span>NET COINS</span></article>
-                <article><b>{profileData.stats.teen_patti_top_up_coins}</b><span>FREE TOP-UP COINS</span></article>
                 <article><b>{profileData.stats.drawing_guess_games || 0}</b><span>DRAW &amp; GUESS GAMES</span></article>
                 <article><b>{profileData.stats.drawing_guess_wins || 0}</b><span>DRAW &amp; GUESS WINS</span></article>
                 <article><b>{profileData.stats.seep_games || 0}</b><span>SEEP GAMES</span></article>
@@ -1607,13 +1605,13 @@ function App() {
           </div>
           <h3 className="rules-game-heading">TEEN PATTI · VIRTUAL COINS ONLY</h3>
           <div className="rules">
-            <article><b>01</b><h3>START A MATCH</h3><p>The host selects 3, 5, or 10 hands. Each player starts with 20 virtual coins, pays a 1-coin boot per hand, and keeps the remaining balance between hands. A random player starts each hand; turns move clockwise.</p></article>
+            <article><b>01</b><h3>START A MATCH</h3><p>Every player starts with 100 virtual coins and pays a 1-coin boot per hand. Balances carry between hands, and players who run out are eliminated. Private-room hosts select 3, 5, or 10 hands; Quick Match randomly selects the length and shows it in the lobby.</p></article>
             <article><b>02</b><h3>BLIND OR SEEN</h3><p>Reveal your three cards privately whenever you want, or stay blind. Blind chaal costs half the current stake and is limited to two blind plays per player per hand. After that, see your cards or fold.</p></article>
             <article><b>03</b><h3>CHAAL &amp; DOUBLE</h3><p>The opening stake is 2 coins. Match it with CHAAL or choose DOUBLE to raise the stake for later turns. Seen players pay the full stake; blind players pay half.</p></article>
             <article><b>04</b><h3>REQUEST A SHOW</h3><p>With 3 or more players, request a private show against the next active player clockwise. Both pay their call amount; the weaker hand folds and only those two players see the cards and result. Each player may decline twice per hand. At heads-up, a show is forced and revealed to everyone.</p></article>
             <article><b>05</b><h3>HAND RANKS</h3><p>Strongest to weakest: Trail (three of a kind), Pure Sequence (suited run), Sequence (run), Color (same suit), Pair, then High Card. Results explain the comparison; exact ties go by table seat order.</p></article>
             <article><b>25</b><h3>SECONDS</h3><p>Every Teen Patti turn has 25 seconds. When the clock runs out your hand is folded automatically, so keep an eye on the timer.</p></article>
-            <article><b>06</b><h3>MATCH COINS</h3><p>Each player can claim three free 20-coin top-ups for the whole match. They do not reset between hands. The recharge status dropdown shows each player’s top-ups and pot contribution. Coins have no cash value.</p></article>
+            <article><b>06</b><h3>FIXED COIN SUPPLY</h3><p>Each player has only the 100 coins they start with. There are no coin top-ups or purchases. Coins have no cash value.</p></article>
           </div>
           <h3 className="rules-game-heading">DRAW &amp; GUESS</h3>
           <div className="rules">
@@ -1625,7 +1623,7 @@ function App() {
           </div>
           <h3 className="rules-game-heading">QUICK MATCH · ALL GAMES</h3>
           <div className="rules">
-            <article><b>01</b><h3>NO HOST</h3><p>Quick match tables have no host. Every player has the same rights and nobody can remove anyone from the table.</p></article>
+            <article><b>01</b><h3>NO HOST</h3><p>Quick Match tables have no host, so no player can remove another. To keep games moving, three consecutive missed turns remove a player and a bot takes over their seat. In Draw &amp; Guess, three turns without submitting any strokes count as missed turns.</p></article>
             <article><b>02</b><h3>REAL PLAYERS FIRST</h3><p>We search for real players first. The lobby shows a live countdown and the seats filling up.</p></article>
             <article><b>03</b><h3>NEVER WAIT ALONE</h3><p>When the search ends, any remaining seats are filled with computer-controlled players so the match starts right away.</p></article>
             <article><b>04</b><h3>LEAVE ANYTIME</h3><p>You can leave the lobby before the match starts without affecting anyone else. Private rooms with a host are still available from CREATE A ROOM.</p></article>
@@ -1637,7 +1635,7 @@ function App() {
             <article><b>03</b><h3>BUILD</h3><p>Combine a played card with loose floor cards to make a house from 9–13. Keep a matching card in hand. A second house of the same value joins and strengthens the existing house.</p></article>
             <article><b>04</b><h3>BREAK &amp; PARTNER</h3><p>An opponent may raise an ordinary house and keep a card matching the new value. Cemented houses cannot be broken. In 2V2, partners sit opposite and share team captures and sweeps.</p></article>
             <article><b>25</b><h3>SECONDS</h3><p>Every Seep turn has 25 seconds. If the clock expires the table moves on, so plan your capture or build before time runs out.</p></article>
-            <article><b>05</b><h3>SCORE</h3><p>Spades score face value, aces score 1, and 10♦ scores 6. Sweeps score 25 on the opening sweep or 50 later. The first team to lead by 100 points wins the match.</p></article>
+            <article><b>05</b><h3>SCORE</h3><p>Spades score face value, aces score 1, and 10♦ scores 6. Sweeps score 25 on the opening sweep or 50 later. Khoti takes precedence; otherwise a 100-point cumulative lead ends the Baazi after a deal. Scores reset for the next Baazi.</p></article>
           </div>
         </section>
       </main>
@@ -1702,7 +1700,7 @@ function App() {
               ))}</div>
               {match.game_type === 'teen_patti' && match.my_game_data && (
                 <small className="history-coins">
-                  Your top-ups: {match.my_game_data.top_up_coins} coins · won: {match.my_game_data.payout} · net: {match.my_game_data.net > 0 ? '+' : ''}{match.my_game_data.net}
+                  Won: {match.my_game_data.payout} coins · net: {match.my_game_data.net > 0 ? '+' : ''}{match.my_game_data.net}
                 </small>
               )}
               {match.game_type === 'drawing_guess' && match.my_game_data && (
@@ -1923,10 +1921,6 @@ function App() {
       { name: 'sweat', symbol: '😅', label: 'Nervous' },
       { name: 'shrug', symbol: '🤷', label: 'Shrug' },
     ];
-    const recentEmotes = (room?.recent_emotes || [])
-      .filter((item: any) => Date.now() / 1000 - item.created_at < 30)
-      .slice(0, 5)
-      .reverse();
     const tableAnnouncement = announcement && describeEvent(announcement, game.players);
     const toggleCard = (index: number) => {
       haptic('select');
@@ -2044,19 +2038,17 @@ function App() {
               {game.available_actions.includes('skip') && <button type="button" className="skip" disabled={game.paused || busy} onClick={() => void run(() => api.skip(session.gameId, session.playerId))}>SKIP</button>}
               {game.available_actions.includes('close_round') && <button type="button" className="skip" disabled={game.paused || busy} onClick={() => void run(() => api.closeRound(session.gameId, session.playerId))}>CLOSE ROUND</button>}
             </>}
-            <button type="button" className="bl-chat-toggle" aria-expanded={chatOpen} aria-controls="bl-sheet" aria-label={chatUnread ? `Table chat, ${chatUnread} new` : 'Table chat and reactions'} onClick={() => setChatOpen((open) => !open)}>
-              <span aria-hidden="true">💬</span>
-              {chatUnread > 0 && <i className="bl-unread" aria-hidden="true">{chatUnread}</i>}
-            </button>
           </div>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
+        <button type="button" className="bl-chat-toggle" aria-expanded={chatOpen} aria-controls="bl-sheet" aria-label={chatUnread ? `Table chat, ${chatUnread} new` : 'Table chat and reactions'} onClick={() => setChatOpen((open) => !open)}>
+          <span aria-hidden="true">💬</span>
+          {chatUnread > 0 && <i className="bl-unread" aria-hidden="true">{chatUnread}</i>}
+        </button>
         {chatOpen && (
           <>
-            <div className="bl-sheet-scrim" onClick={() => setChatOpen(false)} />
-            <aside id="bl-sheet" className="bl-sheet" role="dialog" aria-label="Reactions and table chat" onKeyDown={(event) => { if (event.key === 'Escape') setChatOpen(false); }}>
+            <aside id="bl-sheet" className="bl-sheet" role="region" aria-label="Reactions and table chat" onKeyDown={(event) => { if (event.key === 'Escape') setChatOpen(false); }}>
               <div className="bl-sheet-head">
-                <span className="bl-sheet-grip" aria-hidden="true" />
                 <b>REACTIONS &amp; CHAT</b>
                 <button type="button" className="bl-sheet-close" aria-label="Close chat" autoFocus onClick={() => setChatOpen(false)}>✕</button>
               </div>
@@ -2075,57 +2067,29 @@ function App() {
                 ))}
               </div>
               <section className="table-chat" aria-label="Table chat and reactions">
-                <div className="table-chat-heading"><b>TABLE CHAT</b><span>LAST FIVE</span></div>
-                <div className="table-chat-feed" aria-live="polite" aria-relevant="additions text">
-                  {recentEmotes.length ? recentEmotes.map((item: any) => {
-                    const text = item.kind === 'dialogue'
-                      ? dialogueOptions.find((option) => option.name === item.dialogue)?.label
-                      : item.kind === 'custom'
-                        ? item.custom_text
-                        : item.kind === 'system'
-                          ? item.system_event === 'kick' ? 'REMOVED BY HOST' : 'LEFT THE TABLE'
-                          : emoteOptions.find((option) => option.name === item.emote)?.symbol;
-                    return (
-                      <div key={`${item.player_id}-${item.created_at}`} className="table-chat-message">
-                        <b>{game.players.find((player: any) => player.id === item.player_id)?.name || item.player_name || 'Player'}</b>
-                        <span>{text || 'Reacted'}</span>
-                      </div>
-                    );
-                  }) : <p className="table-chat-empty">No recent messages or reactions.</p>}
-                </div>
-                <div className="social-shortcuts">
-                  <button
-                    type="button"
-                    aria-expanded={socialPanel}
-                    aria-controls="bl-dialogue"
-                    onClick={() => setSocialPanel((current) => !current)}
-                  >{socialPanel ? '− HIDE TABLE TALK' : '▤ TABLE TALK'}</button>
-                </div>
-                {socialPanel && (
-                  <div className="dialogue-bar" id="bl-dialogue" role="group" aria-label="Send table talk">
-                    <div className="dialogue-presets">
-                      {dialogueOptions.map((option) => (
-                        <button key={option.name} type="button" disabled={sendingDialogue || game.paused} onClick={() => void sendDialogue({ dialogue: option.name })}>{option.label}</button>
-                      ))}
-                    </div>
-                    <form className="custom-dialogue" onSubmit={(event) => {
-                      event.preventDefault();
-                      const text = customDialogue.trim();
-                      if (text) void sendDialogue({ custom_text: text });
-                    }}>
-                      <input
-                        aria-label="Write custom table talk"
-                        placeholder="Write your own line…"
-                        maxLength={120}
-                        value={customDialogue}
-                        disabled={sendingDialogue || game.paused}
-                        onChange={(event) => setCustomDialogue(event.target.value)}
-                      />
-                      <button type="submit" disabled={sendingDialogue || game.paused || !customDialogue.trim()}>SEND</button>
-                      <small>{customDialogue.length}/120</small>
-                    </form>
+                <div className="dialogue-bar" id="bl-dialogue" role="group" aria-label="Send table talk">
+                  <div className="dialogue-presets">
+                    {dialogueOptions.map((option) => (
+                      <button key={option.name} type="button" disabled={sendingDialogue || game.paused} onClick={() => void sendDialogue({ dialogue: option.name })}>{option.label}</button>
+                    ))}
                   </div>
-                )}
+                  <form className="custom-dialogue" onSubmit={(event) => {
+                    event.preventDefault();
+                    const text = customDialogue.trim();
+                    if (text) void sendDialogue({ custom_text: text });
+                  }}>
+                    <input
+                      aria-label="Write custom table talk"
+                      placeholder="Write your own line…"
+                      maxLength={120}
+                      value={customDialogue}
+                      disabled={sendingDialogue || game.paused}
+                      onChange={(event) => setCustomDialogue(event.target.value)}
+                    />
+                    <button type="submit" disabled={sendingDialogue || game.paused || !customDialogue.trim()}>SEND</button>
+                    <small>{customDialogue.length}/120</small>
+                  </form>
+                </div>
               </section>
             </aside>
           </>

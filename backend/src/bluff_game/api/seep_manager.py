@@ -121,8 +121,7 @@ class SeepManager:
             seats = [humans[0], bots[0]] if humans else bots[:2]
             random.shuffle(seats)
             return seats
-        # partners sit opposite (seats 0/2 and 1/2 share a team): real players
-        # are paired up first so they are never split across the table.
+        # Partners occupy opposite seats (0/2 and 1/3); humans are paired first.
         slots = [None] * 4
         for seat, human in zip((0, 2, 1, 3), humans):
             slots[seat] = human
@@ -231,6 +230,7 @@ class SeepManager:
         game = room.game
         now = time.time()
         changed = False
+        prior_baazi = game.baazi_number
         if game.status in ("bidding", "opening", "playing"):
             current = game.current_player
             if current.id in room.bot_players:
@@ -259,19 +259,72 @@ class SeepManager:
                     changed = game.auto_play_if_expired(now)
             elif game.auto_play_if_expired():
                 changed = True
-        elif (
-            game.status == "hand_complete"
-            and room.matchmaking
-            and game.event_log
-            and now - game.event_log[-1]["at"] >= AUTO_NEXT_DEAL_SECONDS
-        ):
-            game.next_deal()
-            changed = True
+        elif game.status in ("hand_complete", "baazi_complete"):
+            self._save_completed_baazi(room)
+            changed = self._auto_dealer_votes(room, bots_only=True)
+            if (
+                not changed
+                and room.matchmaking
+                and game.dealer_selection_kind
+                and now - game.dealer_selection_started_at >= AUTO_NEXT_DEAL_SECONDS
+            ):
+                changed = self._auto_dealer_votes(room, bots_only=False)
+        if game.baazi_number != prior_baazi:
+            room.started_at = time.time()
+            room.history_saved = False
         if changed:
-            if game.status == "finished" and not room.history_saved:
-                self.history.save_seep_match(room)
-                room.history_saved = True
+            self._save_completed_baazi(room)
             await self.save(room)
+
+    def _auto_dealer_votes(self, room, bots_only):
+        game = room.game
+        selection = game.dealer_selection_kind
+        if not selection:
+            return False
+        missing_teams = [
+            team for team in game.dealer_selection_teams
+            if game.dealer_votes.get(team) is None
+        ]
+        if bots_only:
+            missing_teams = [
+                team for team in missing_teams
+                if all(
+                    player.id in room.bot_players
+                    for index, player in enumerate(room.players)
+                    if game._team(index) == team
+                )
+            ]
+        if not missing_teams:
+            return False
+
+        shared_vote = None
+        if selection == "mutual":
+            shared_vote = next(
+                (vote for vote in game.dealer_votes.values() if vote is not None),
+                None,
+            )
+            if shared_vote is None and len(missing_teams) == len(game.dealer_selection_teams):
+                shared_vote = random.choice(room.players).id
+        for team in missing_teams:
+            if selection == "mutual":
+                player_id = shared_vote or random.choice(room.players).id
+            else:
+                candidates = [
+                    player for index, player in enumerate(room.players)
+                    if game._team(index) == team
+                ]
+                player_id = random.choice(candidates).id
+            game.submit_dealer_vote(team, player_id)
+        return True
+
+    def _save_completed_baazi(self, room):
+        if (
+            room.game.status == "baazi_complete"
+            and not room.history_saved
+            and self.history is not None
+        ):
+            self.history.save_seep_match(room)
+            room.history_saved = True
 
     def _bot_move(self, room, player, skill, rng):
         game = room.game
@@ -410,22 +463,47 @@ class SeepManager:
                 raise RuntimeError("The Seep match has not started.")
             room.game.act(player.id, action, card, floor_ids, house_value)
             reset_missed_turns(room, player.id)
-            if room.game.status == "finished" and not room.history_saved:
-                self.history.save_seep_match(room)
-                room.history_saved = True
+            self._save_completed_baazi(room)
             await self.save(room)
             return room
 
-    async def next_deal(self, room_id, user_id):
+    async def next_deal(self, room_id, user_id, dealer_player_id=None):
         key = self._key(room_id)
         async with self.store.room_lock(key):
             room = await self.get(room_id)
-            self.player_for_user(room, user_id)
-            if room.creator_id != user_id and not room.matchmaking:
-                raise PermissionError("Only the host can deal the next hand.")
+            player = self.player_for_user(room, user_id)
             if room.game is None:
                 raise RuntimeError("The Seep match has not started.")
-            room.game.next_deal()
+            game = room.game
+            self._save_completed_baazi(room)
+            if dealer_player_id is None:
+                player_index = next(
+                    index for index, item in enumerate(room.players)
+                    if item.id == player.id
+                )
+                if game.dealer_selection_kind == "mutual":
+                    dealer_player_id = player.id
+                else:
+                    team = game._team(player_index)
+                    candidates = [
+                        item.id for index, item in enumerate(room.players)
+                        if game._team(index) == team
+                    ]
+                    if len(candidates) != 1:
+                        raise ValueError("Choose the player who will deal the next hand.")
+                    dealer_player_id = candidates[0]
+            prior_baazi = game.baazi_number
+            player_index = next(
+                index for index, item in enumerate(room.players)
+                if item.id == player.id
+            )
+            started = game.submit_dealer_vote(
+                game._team(player_index),
+                dealer_player_id,
+            )
+            if started and game.baazi_number != prior_baazi:
+                room.started_at = time.time()
+                room.history_saved = False
             await self.save(room)
             return room
 
@@ -436,8 +514,8 @@ class SeepManager:
             self.player_for_user(room, user_id)
             if room.creator_id != user_id and not room.matchmaking:
                 raise PermissionError("Only the host can start a rematch.")
-            if room.game is None or room.game.status != "finished":
-                raise RuntimeError("A rematch is available once the match has finished.")
+            if room.game is None or room.game.status not in ("baazi_complete", "finished"):
+                raise RuntimeError("A rematch is available once a Baazi has finished.")
             room.game = SeepGame(room.players, room.mode, turn_seconds=SEEP_TURN_SECONDS)
             room.game.start()
             room.started_at = time.time()
@@ -506,10 +584,23 @@ class SeepManager:
         state["matchmaking"] = room.matchmaking
         state["game_id"] = room.id
         state["auto_next_deal_at"] = (
-            room.game.event_log[-1]["at"] + AUTO_NEXT_DEAL_SECONDS
-            if room.matchmaking and room.game.status == "hand_complete" and room.game.event_log
+            room.game.dealer_selection_started_at + AUTO_NEXT_DEAL_SECONDS
+            if room.matchmaking
+            and room.game.status in ("hand_complete", "baazi_complete")
+            and room.game.dealer_selection_kind
             else None
         )
+        if state["dealer_selection"]:
+            selection = state["dealer_selection"]
+            if selection["kind"] == "mutual":
+                options = room.players
+            else:
+                eligible_team = selection["eligible_teams"][0]
+                options = [
+                    player for index, player in enumerate(room.players)
+                    if room.game._team(index) == eligible_team
+                ]
+            selection["options"] = [player.id for player in options]
         state["is_host"] = room.creator_id == user_id and not room.matchmaking
         state["is_spectator"] = player is None
         presence = await self.store.room_presence(self._key(room.id))

@@ -13,7 +13,6 @@ from .card import Rank
 from .teen_patti import (
     MAX_BLIND_PLAYS,
     MAX_SHOW_DECLINES,
-    MAX_TOP_UPS,
     RANK_VALUES,
     hand_strength,
 )
@@ -201,10 +200,7 @@ def teen_patti_decide(game, player, skill: str, rng: random.Random):
         if player.id != game.pending_show["target_id"]:
             return None
         if "accept_show" not in actions:
-            return "decline_show" if "decline_show" in actions else "top_up" if "top_up" in actions else None
-        needs_top_up = player.coins < game.pending_show["target_cost"]
-        if needs_top_up and "top_up" in actions:
-            return "top_up"
+            return "decline_show" if "decline_show" in actions else None
         if "decline_show" in actions and perceived < 0.5 and not bluff_play:
             return "decline_show"
         return "accept_show"
@@ -231,8 +227,6 @@ def teen_patti_decide(game, player, skill: str, rng: random.Random):
             return "see"
 
     if player.coins < call:
-        if "top_up" in actions and (perceived > 0.35 or player.top_ups == 0):
-            return "top_up"
         return "fold" if "fold" in actions else None
 
     expensive = call > max(3, player.coins * 0.42)
@@ -262,7 +256,7 @@ def teen_patti_auto_action(game, player):
         for choice in ("decline_show", "accept_show"):
             if choice in actions:
                 return choice
-        return "top_up" if "top_up" in actions else None
+        return None
     if game.current_player.id != player.id:
         return None
     return "fold" if "fold" in actions else None

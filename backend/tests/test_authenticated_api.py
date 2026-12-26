@@ -746,7 +746,7 @@ def test_teen_patti_boot_random_starter_and_clockwise_blind_call():
     game = TeenPattiGame(players)
     game.start(seed=seed)
 
-    assert [player.coins for player in players] == [19, 19, 19]
+    assert [player.coins for player in players] == [99, 99, 99]
     assert game.pot == 3
     assert game.current_stake == 2
     assert game.current_player_index == expected_starter_index
@@ -871,12 +871,37 @@ def test_teen_patti_showdown_awards_pot_and_reveals_hands():
     assert game.status == "finished"
     assert game.winner_id == "first"
     assert game.pot == 4
-    assert players[0].coins == 22
+    assert players[0].coins == 102
     assert players[0].payout == 4
     assert game.public_state("second")["your_hand"] == ["AC", "KC", "QC"]
     assert game.public_state("second")["players"][0]["cards"] == ["QC", "QH", "QS"]
     assert game.public_state("first")["show_result"]["reason"]
     assert game.public_state("second")["show_result"]["kind"] == "final"
+
+
+def test_teen_patti_keeps_final_show_available_when_three_player_hand_is_heads_up():
+    players = [
+        TeenPattiPlayer("first", "First"),
+        TeenPattiPlayer("second", "Second"),
+        TeenPattiPlayer("third", "Third"),
+    ]
+    game = TeenPattiGame(players)
+    game.start(seed=21)
+    actor = game.current_player
+    opponent = game._next_active_after(game.current_player_index)
+    folded = next(
+        player for player in players
+        if player.id not in {actor.id, opponent.id}
+    )
+    folded.folded = True
+
+    assert len(game.active_players) == 2
+    assert "show" in game.public_state(actor.id)["available_actions"]
+
+    game.act(actor.id, "show")
+
+    assert game.status == "finished"
+    assert game.last_show["kind"] == "final"
 
 
 def test_teen_patti_show_fee_rejection_does_not_partially_debit_players():
@@ -900,7 +925,7 @@ def test_teen_patti_show_fee_rejection_does_not_partially_debit_players():
     assert [player.coins for player in players] == before_coins
 
 
-def test_teen_patti_private_hands_topup_limit_and_persisted_history(
+def test_teen_patti_private_hands_without_topups_and_persisted_history(
     monkeypatch, tmp_path
 ):
     host, history = build_client(tmp_path / "teen-patti.sqlite", monkeypatch)
@@ -960,6 +985,7 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
         "Table Boss": "https://images.example.test/host.png",
         "Guest": "https://images.example.test/guest.png",
     }
+    assert all(player["coins"] == 100 for player in room_players)
     assert host.post(
         f"/teen-patti/rooms/{game_id}/start",
         json={"hands": 3},
@@ -1006,27 +1032,20 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
     assert len(before_see["players"]) == 2
     assert "cards" not in host.get(f"/teen-patti/rooms/{game_id}").text
 
-    for _ in range(3):
-        response = host.post(
-            f"/teen-patti/rooms/{game_id}/action",
-            json={"action": "top_up"},
-            headers={"Origin": ORIGIN},
-        )
-        assert response.status_code == 200
-    fourth_top_up = host.post(
+    rejected_top_up = host.post(
         f"/teen-patti/rooms/{game_id}/action",
         json={"action": "top_up"},
         headers={"Origin": ORIGIN},
     )
-    assert fourth_top_up.status_code == 409
+    assert rejected_top_up.status_code == 422
     host_state = host.get(f"/teen-patti/rooms/{game_id}/state").json()
     assert host_state["your_hand"] is None
     host_player = next(
         player for player in host_state["players"]
         if player["id"] == created.json()["player_id"]
     )
-    assert host_player["coins"] == 79
-    assert host_player["top_ups"] == 3
+    assert host_player["coins"] == 99
+    assert "top_ups" not in host_player
     assert guest.get(f"/teen-patti/rooms/{game_id}/state").json()["your_hand"] is None
 
     assert host.post(
@@ -1057,7 +1076,7 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
         assert next(
             player for player in next_hand_state["players"]
             if player["id"] == created.json()["player_id"]
-        )["top_ups"] == 3
+        )["coins"] == 98 - hand_number
         assert host.post(
             f"/teen-patti/rooms/{game_id}/action",
             json={"action": "fold"},
@@ -1072,11 +1091,12 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
     profile = host.get("/auth/me/profile").json()
     assert profile["stats"]["games_played"] == 1
     assert profile["stats"]["teen_patti_games"] == 1
-    assert profile["stats"]["teen_patti_top_ups"] == 3
-    assert profile["stats"]["teen_patti_top_up_coins"] == 60
+    assert "teen_patti_top_ups" not in profile["stats"]
+    assert "teen_patti_top_up_coins" not in profile["stats"]
     match = host.get("/auth/me/matches").json()[0]
     assert match["game_type"] == "teen_patti"
-    assert match["my_game_data"]["top_ups"] == 3
+    assert "top_ups" not in match["my_game_data"]
+    assert "top_up_coins" not in match["my_game_data"]
     assert match["game_data"]["hands_played"] == 3
     assert len(match["game_data"]["hand_results"]) == 3
     assert len(host.get("/auth/me/matches").json()) == 1
@@ -1093,11 +1113,11 @@ def test_teen_patti_private_hands_topup_limit_and_persisted_history(
     assert next(
         player for player in rematch_state["players"]
         if player["id"] == created.json()["player_id"]
-    )["top_ups"] == 0
+    )["coins"] == 99
     assert next(
         player for player in rematch_state["players"]
         if player["id"] == created.json()["player_id"]
-    )["coins"] == 19
+    )["coins"] == 99
 
 
 def test_teen_patti_eliminated_player_can_only_spectate(
@@ -1601,7 +1621,11 @@ def test_seep_room_modes_spectating_bidding_and_chat(monkeypatch, tmp_path):
     game.floor = []
     game.houses = []
     game.current_player_index = winner_index
-    game.team_scores = {0: 100, 1: 0}
+    game.team_scores = {0: 99, 1: 0}
+    game.team_captures = {
+        0: ["KS", "8S"],
+        1: ["10S", "10D", "4S"],
+    }
     winner_user_id = room.seat_users[winner.id]
     completed = asyncio.run(
         host.app.state.seep_manager.act(
@@ -1611,7 +1635,27 @@ def test_seep_room_modes_spectating_bidding_and_chat(monkeypatch, tmp_path):
             "2C",
         )
     )
-    assert completed.status == "finished"
+    assert completed.status == "baazi_complete"
+    losing_player = next(
+        player
+        for index, player in enumerate(game.players)
+        if game._team(index) != game.winner_team
+    )
+    losing_client = clients[losing_player.id]
+    assert losing_client.post(
+        f"/seep/rooms/{room_id}/next-deal",
+        json={"dealer_player_id": winner.id},
+        headers={"Origin": ORIGIN},
+    ).status_code == 409
+    assert losing_client.post(
+        f"/seep/rooms/{room_id}/next-deal",
+        json={"dealer_player_id": losing_player.id},
+        headers={"Origin": ORIGIN},
+    ).status_code == 200
+    next_baazi = losing_client.get(f"/seep/rooms/{room_id}/state").json()
+    assert next_baazi["status"] == "bidding"
+    assert next_baazi["baazi_number"] == 2
+    assert next_baazi["team_scores"] == {"0": 0, "1": 0}
     saved_match = history.by_user(winner_user_id)[0]
     assert saved_match["game_type"] == "seep"
     assert saved_match["game_data"]["winner_team"] == 0
@@ -1832,6 +1876,7 @@ def test_teen_patti_quick_match_adds_bots_and_runs_the_clock(monkeypatch, tmp_pa
     client.get(f"/teen-patti/rooms/{room_id}")
     state = client.get(f"/teen-patti/rooms/{room_id}/state").json()
     assert state["status"] == "playing"
+    assert state["hands_limit"] in (3, 5, 10)
     assert state["turn_limit_seconds"] == 25
     assert 0 < state["turn_seconds_left"] <= 25
     assert 3 <= sum(item["is_bot"] for item in state["players"]) <= 4

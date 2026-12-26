@@ -6,7 +6,7 @@
 export type CardStats = Partial<Record<
   | 'games_played' | 'bluff_wins' | 'bluff_games' | 'teen_patti_games' | 'teen_patti_wins'
   | 'drawing_guess_games' | 'drawing_guess_wins' | 'seep_games' | 'seep_wins'
-  | 'teen_patti_won' | 'teen_patti_lost' | 'teen_patti_net' | 'teen_patti_top_up_coins',
+  | 'teen_patti_won' | 'teen_patti_lost' | 'teen_patti_net',
   number
 >>;
 

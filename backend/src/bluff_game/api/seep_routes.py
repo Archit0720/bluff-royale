@@ -1,6 +1,6 @@
 import time
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Body, Depends, Request
 
 from .auth_routes import current_identity
 from .routes import fail
@@ -11,6 +11,7 @@ from .schemas import (
     SeepActionRequest,
     SeepBidRequest,
     SeepChatRequest,
+    SeepNextDealRequest,
     SeepStartRequest,
 )
 
@@ -154,9 +155,18 @@ async def action(
 
 
 @router.post("/{gid}/next-deal")
-async def next_deal(gid: str, request: Request, identity=Depends(current_identity)):
+async def next_deal(
+    gid: str,
+    request: Request,
+    body: SeepNextDealRequest = Body(default=SeepNextDealRequest()),
+    identity=Depends(current_identity),
+):
     try:
-        room = await manager(request).next_deal(gid, identity.user_id)
+        room = await manager(request).next_deal(
+            gid,
+            identity.user_id,
+            body.dealer_player_id,
+        )
         return {"game_id": room.id, "status": room.status}
     except (KeyError, PermissionError, ValueError, RuntimeError) as error:
         raise fail(error) from error

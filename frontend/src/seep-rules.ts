@@ -1,6 +1,6 @@
 /** Pure Seep helpers shared by the table UI (suggestions, legality, scoring). */
 
-export type FloorItem = { id: string; kind: 'card' | 'house'; card?: string; value: number; cards?: string[]; owners?: number[]; cemented?: boolean };
+export type FloorItem = { id: string; kind: 'card' | 'house'; card?: string; value: number; cards?: string[]; group_count?: number; own_house?: boolean; partner_owned?: boolean; cemented?: boolean };
 export type SeepMove = { action: 'capture' | 'build' | 'break' | 'throw'; floorIds: string[]; houseValue?: number; seep?: boolean };
 export type SeepMoves = { capture?: SeepMove; builds: SeepMove[]; break?: SeepMove; throw?: SeepMove; preferred?: SeepMove };
 
@@ -79,23 +79,59 @@ function captureSuggestion(floor: FloorItem[], value: number) {
   };
 }
 
-function canBuildHouse(floor: FloorItem[], hand: string[], houseValue: number) {
+function buildFloorIds(floor: FloorItem[], card: string, houseValue: number) {
   const loose = floor.filter((item) => item.kind === 'card');
-  return hand.some((card) => {
-    const needed = houseValue - rankValue(card);
-    return needed > 0
-      && hand.some((keeper) => keeper !== card && rankValue(keeper) === houseValue)
-      && findLooseSubset(loose, needed) !== null;
-  });
+  const needed = houseValue - rankValue(card);
+  const first = needed > 0 ? findLooseSubset(loose, needed) : [];
+  if (needed < 0 || (needed > 0 && !first)) return null;
+  const selected = [...(first || [])];
+  const used = new Set(selected.map((item) => item.id));
+  const remaining = loose.filter((item) => !used.has(item.id));
+  while (true) {
+    const group = findLooseSubset(remaining, houseValue);
+    if (!group) break;
+    selected.push(...group);
+    const groupIds = new Set(group.map((item) => item.id));
+    for (let index = remaining.length - 1; index >= 0; index -= 1) {
+      if (groupIds.has(remaining[index].id)) remaining.splice(index, 1);
+    }
+  }
+  return selected.map((item) => item.id);
+}
+
+export function completeBuildFloorIds(
+  floor: FloorItem[],
+  card: string,
+  houseValue: number,
+  selectedIds: string[],
+) {
+  const selected = floor.filter((item) => item.kind === 'card' && selectedIds.includes(item.id));
+  if (selected.length !== selectedIds.length
+    || selected.reduce((sum, item) => sum + item.value, 0) !== houseValue - rankValue(card)) {
+    return null;
+  }
+  const used = new Set(selected.map((item) => item.id));
+  const remaining = floor.filter((item) => item.kind === 'card' && !used.has(item.id));
+  const complete = [...selected];
+  while (true) {
+    const group = findLooseSubset(remaining, houseValue);
+    if (!group) break;
+    complete.push(...group);
+    const groupIds = new Set(group.map((item) => item.id));
+    for (let index = remaining.length - 1; index >= 0; index -= 1) {
+      if (groupIds.has(remaining[index].id)) remaining.splice(index, 1);
+    }
+  }
+  return complete.map((item) => item.id);
 }
 
 export function legalMovesForCard(
   floor: FloorItem[],
   hand: string[],
   card: string,
-  team: number | undefined,
   status: string,
   bidValue: number | null,
+  playerId?: string,
 ): SeepMoves {
   const value = rankValue(card);
   const loose = floor.filter((item) => item.kind === 'card');
@@ -103,17 +139,22 @@ export function legalMovesForCard(
     ? captureSuggestion(floor, value)
     : null;
   const targets = status === 'opening' ? (bidValue ? [bidValue] : []) : [9, 10, 11, 12, 13];
-  const blockedByCapture = status === 'playing' && canCapture(floor, value);
-  const builds: SeepMove[] = blockedByCapture ? [] : targets.flatMap((target) => {
-    const needed = target - value;
+  const reserved = floor.some((item) => item.kind === 'house'
+    && item.own_house
+    && item.value === value
+    && hand.filter((candidate) => rankValue(candidate) === value).length === 1);
+  const builds: SeepMove[] = reserved ? [] : targets.flatMap((target) => {
+    const house = floor.find((item) => item.kind === 'house' && item.value === target);
+    if (house?.cemented || (!house && floor.filter((item) => item.kind === 'house').length >= 2)) return [];
     const keeperExists = hand.some((candidate) => candidate !== card && rankValue(candidate) === target);
-    const group = needed > 0 && keeperExists ? findLooseSubset(loose, needed) : null;
-    return group ? [{ action: 'build' as const, floorIds: group.map((item) => item.id), houseValue: target }] : [];
+    if (!keeperExists && !house?.partner_owned) return [];
+    const floorIds = buildFloorIds(floor, card, target);
+    return floorIds ? [{ action: 'build' as const, floorIds, houseValue: target }] : [];
   });
-  const breakHouse = status === 'playing' && !blockedByCapture
+  const breakHouse = status === 'playing' && !reserved
     ? floor.find((item) => item.kind === 'house'
       && !item.cemented
-      && !(item.owners || []).includes(team as number)
+      && !item.own_house
       && item.value + value >= 9
       && item.value + value <= 13
       && hand.some((candidate) => candidate !== card && rankValue(candidate) === item.value + value))
@@ -121,10 +162,10 @@ export function legalMovesForCard(
   const breaking = breakHouse
     ? { action: 'break' as const, floorIds: [breakHouse.id], houseValue: breakHouse.value + value }
     : undefined;
-  const openingCanBuild = status === 'opening' && canBuildHouse(floor, hand, bidValue || 0);
+  const openingCanBuild = status === 'opening' && builds.length > 0;
   const canThrow = status === 'playing'
-    ? !capture
-    : status === 'opening' && value === bidValue && !capture && !openingCanBuild;
+    ? !capture && !reserved
+    : status === 'opening' && value === bidValue && !capture && !openingCanBuild && !reserved;
   const throwing = canThrow ? { action: 'throw' as const, floorIds: [] } : undefined;
   const capturing = capture
     ? { action: 'capture' as const, floorIds: capture.ids, seep: capture.seep }
