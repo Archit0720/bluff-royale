@@ -6,7 +6,6 @@ from ..config import (
     ALLOWED_ORIGINS,
     APP_ENV,
     SESSION_COOKIE_NAME,
-    SESSION_COOKIE_SAMESITE,
 )
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -98,7 +97,7 @@ def google_login(
         max_age=request.app.state.auth.session_ttl_seconds,
         httponly=True,
         secure=APP_ENV == "production",
-        samesite=SESSION_COOKIE_SAMESITE,
+        samesite="none" if APP_ENV == "production" else "lax",
         path="/",
     )
     return {"authenticated": True}
@@ -163,7 +162,7 @@ def logout(request: Request, response: Response):
         key=SESSION_COOKIE_NAME,
         secure=APP_ENV == "production",
         httponly=True,
-        samesite=SESSION_COOKIE_SAMESITE,
+        samesite="none" if APP_ENV == "production" else "lax",
         path="/",
     )
     return {"authenticated": False}

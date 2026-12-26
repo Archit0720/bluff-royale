@@ -32,6 +32,7 @@ from bluff_game.teen_patti import TeenPattiGame, TeenPattiPlayer, hand_strength
 from bluff_game.drawing_words import PROMPTS, PROMPT_HINTS
 
 ORIGIN = "http://localhost:5173"
+CAPACITOR_ORIGIN = "https://localhost"
 
 
 def build_client(path, monkeypatch):
@@ -98,6 +99,27 @@ def test_google_nonce_is_single_use(monkeypatch, tmp_path):
     assert "google_sub" not in profile.json()
 
 
+def test_capacitor_origin_can_sign_in(monkeypatch, tmp_path):
+    client, _ = build_client(tmp_path / "capacitor-auth.sqlite", monkeypatch)
+    nonce = client.get("/auth/nonce").json()["nonce"]
+    credential = json.dumps(
+        {
+            "sub": "capacitor-subject",
+            "email": "capacitor@example.test",
+            "email_verified": True,
+            "nonce": nonce,
+        }
+    )
+
+    response = client.post(
+        "/auth/google",
+        json={"credential": credential, "nonce": nonce},
+        headers={"Origin": CAPACITOR_ORIGIN},
+    )
+
+    assert response.status_code == 200
+
+
 def test_production_google_credential_requires_https(monkeypatch, tmp_path):
     client, _ = build_client(tmp_path / "https.sqlite", monkeypatch)
     monkeypatch.setattr(auth_routes, "APP_ENV", "production")
@@ -120,6 +142,7 @@ def test_production_google_credential_requires_https(monkeypatch, tmp_path):
     accepted = https_client.post("/auth/google", json=body, headers=headers)
     assert accepted.status_code == 200
     assert "secure" in accepted.headers["set-cookie"].lower()
+    assert "samesite=none" in accepted.headers["set-cookie"].lower()
 
 
 def test_host_can_create_room_with_one_to_three_decks(

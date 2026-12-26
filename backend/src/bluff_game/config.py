@@ -11,7 +11,11 @@ TEEN_PATTI_TURN_SECONDS = TURN_SECONDS
 FRONTEND_URL = os.getenv(
     "FRONTEND_URL",
     "http://localhost:5173",
-)
+).rstrip("/")
+CAPACITOR_ORIGIN = os.getenv(
+    "CAPACITOR_ORIGIN",
+    "https://localhost",
+).rstrip("/")
 ALLOWED_ORIGINS = list(
     dict.fromkeys(
         origin
@@ -19,6 +23,7 @@ ALLOWED_ORIGINS = list(
             "http://localhost:5173",
             "http://127.0.0.1:5173",
             FRONTEND_URL,
+            CAPACITOR_ORIGIN,
         )
         if origin
     )
@@ -38,4 +43,3 @@ FEEDBACK_TO_EMAIL = os.getenv(
 ).strip()
 APP_ENV = os.getenv("APP_ENV", "development").lower()
 SESSION_COOKIE_NAME = "bluff_session"
-SESSION_COOKIE_SAMESITE = "lax"

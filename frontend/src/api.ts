@@ -1,4 +1,10 @@
+import { Capacitor } from '@capacitor/core';
+
 const API = '/api';
+const MOBILE_API = (
+  import.meta.env.VITE_MOBILE_API_URL || 'https://bluff-royale-kuuq.onrender.com'
+).replace(/\/+$/, '');
+const API_BASE = Capacitor.isNativePlatform() ? MOBILE_API : API;
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -8,7 +14,7 @@ export class ApiError extends Error {
 }
 
 async function q(path: string, options: RequestInit = {}) {
-  const response = await fetch(API + path, {
+  const response = await fetch(API_BASE + path, {
     ...options,
     credentials: 'include',
     headers: {

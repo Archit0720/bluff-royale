@@ -43,7 +43,7 @@ export default function GoogleSignIn({
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
     if (!clientId) {
       setReady(false);
-      setMessage('');
+      setMessage('Google sign-in is not configured. Add VITE_GOOGLE_CLIENT_ID to frontend/.env and rebuild the app.');
       return;
     }
 
@@ -118,7 +118,7 @@ export default function GoogleSignIn({
   return (
     <div className="google-signin">
       <div ref={button} className={ready ? 'google-native-button' : 'google-native-button is-hidden'} />
-      {!ready && (
+      {!ready && import.meta.env.VITE_GOOGLE_CLIENT_ID && (
         <button className="google-signin-button" onClick={() => {
           setMessage('');
           setAttempt((value) => value + 1);

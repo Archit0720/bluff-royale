@@ -25,6 +25,7 @@ import './polish.css';
 import './home.css';
 import './backdrop.css';
 import './upgrade.css';
+import './mobile-shell.css';
 
 type Screen =
   | 'splash'

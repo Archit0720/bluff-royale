@@ -1598,7 +1598,7 @@
 }
 
 @media (max-width: 760px) {
-  /* Phone: canvas area gets ~3/4 of the screen, chat the remaining ~1/4 (never overlapping). */
+  /* Keep the drawing and live chat in view together on phones. */
   .dg-game-page {
     display: flex;
     flex-direction: column;
@@ -1624,8 +1624,8 @@
   }
 
   .dg-main-column {
-    flex: 3 1 0;
-    min-height: 0;
+    flex: 1 1 0;
+    min-height: 42dvh;
     padding: 8px 10px;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -1638,14 +1638,14 @@
   }
 
   .dg-stage {
-    width: min(100%, calc((75dvh - 210px) * 1.3334));
+    width: min(100%, calc((42dvh - 125px) * 1.3334));
   }
 
   .dg-chat-panel {
     position: static;
-    flex: 1 1 0;
+    flex: 0 0 34dvh;
     height: auto;
-    min-height: 0;
+    min-height: 170px;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     border-width: 1px 0 0;
     border-radius: 14px 14px 0 0;
@@ -1658,11 +1658,32 @@
 
   .dg-chat-header small,
   .dg-chat-header-actions > span,
-  .dg-chat-toggle,
-  .dg-chat-peek,
   .dg-chat-note,
   .dg-quick-reactions {
     display: none;
+  }
+
+  .dg-chat-toggle {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 36px;
+    border: 1px solid #637984;
+    border-radius: 9px;
+    background: #2b3d48;
+    color: #fff3e1;
+    font-size: 17px;
+  }
+
+  .dg-chat-peek {
+    display: block;
+    margin: 0;
+    padding: 4px 10px;
+    overflow: hidden;
+    color: #c6d4d4;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .dg-chat-feed {
@@ -1677,6 +1698,31 @@
 
   .dg-chat-form {
     padding: 4px 10px 6px;
+  }
+}
+
+@media (max-width: 760px) and (orientation: landscape) {
+  .dg-game-layout {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .dg-main-column {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .dg-stage {
+    width: min(100%, calc((100dvh - 160px) * 1.3334));
+  }
+
+  .dg-chat-panel {
+    flex: 0 0 min(34vw, 330px);
+    height: auto;
+    min-height: 0;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
   }
 }
 

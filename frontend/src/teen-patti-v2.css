@@ -891,6 +891,24 @@
 
 /* short landscape phones */
 @media (max-height: 520px) and (min-width: 600px) {
+  .tpv-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(210px, 270px);
+    align-items: start;
+    gap: 8px;
+    padding: 6px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
+  }
+  .tpv-table-wrap { padding: 2px 0 6px; }
+  .tpv-table {
+    width: min(100%, calc((100dvh - 150px) * 2.05));
+    aspect-ratio: 2.05 / 1;
+    display: block;
+    padding: 0;
+  }
+  .tpv-felt { border-radius: 50%; border-width: 10px; }
+  .tpv-center { position: absolute; inset: 17% 24%; order: initial; padding: 0; }
+  .tpv-seats { position: absolute; inset: 0; display: block; padding: 0; }
+  .tpv-seat { position: absolute; left: var(--sx); top: var(--sy); width: clamp(76px, 10vw, 106px); transform: translate(-50%, -50%); padding: 5px 4px; }
+  .tpv-side { gap: 7px; }
   .tpv-header { min-height: 44px; }
   .tpv-bar { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); gap: 5px; }
   .tpv-btn { min-height: 46px; }

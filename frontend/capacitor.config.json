@@ -1,0 +1,8 @@
+{
+  "appId": "com.playadda.game",
+  "appName": "PlayAdda",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#050806"
+  }
+}
