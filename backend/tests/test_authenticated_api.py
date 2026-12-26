@@ -903,11 +903,18 @@ def test_teen_patti_show_declines_are_limited_and_side_show_is_private():
         ("second", "third"),
         ("third", "first"),
     ):
+        balances_before = {player.id: player.coins for player in players}
+        pot_before = game.pot
         game.act(requester, "show")
+        assert {player.id: player.coins for player in players} == balances_before
+        assert game.pot == pot_before
         target_state = game.public_state(target)
         assert target_state["pending_show"]["role"] == "target"
         assert "decline_show" in target_state["available_actions"]
         game.act(target, "decline_show")
+        assert {player.id: player.coins for player in players} == balances_before
+        assert game.pot == pot_before
+        assert game.current_player.id == target
 
     assert [player.show_declines for player in players] == [2, 2, 2]
     assert game.current_player.id == "first"

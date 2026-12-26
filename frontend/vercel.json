@@ -30,6 +30,10 @@
       "destination": "https://bluff-royale-kuuq.onrender.com/auth/nonce"
     },
     {
+      "source": "/api/auth/guest",
+      "destination": "https://bluff-royale-kuuq.onrender.com/auth/guest"
+    },
+    {
       "source": "/api/auth/google",
       "destination": "https://bluff-royale-kuuq.onrender.com/auth/google"
     },
