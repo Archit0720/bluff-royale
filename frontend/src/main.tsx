@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Capacitor } from '@capacitor/core';
 import { ApiError, api } from './api';
 import GoogleSignIn from './GoogleSignIn';
 import FriendsHub from './FriendsHub';
@@ -36,6 +37,7 @@ type Screen =
   | 'games'
   | 'signin'
   | 'profile'
+  | 'stats'
   | 'friends'
   | 'teen-patti'
   | 'drawing-guess'
@@ -54,7 +56,7 @@ type Screen =
 type Session = { gameId: string; playerId: string; name: string; spectating?: boolean };
 type GameType = 'bluff' | 'teen_patti' | 'drawing_guess' | 'seep';
 type InviteTarget = { gameType: GameType; roomCode: string; screen: 'play' | 'teen-patti' | 'drawing-guess' | 'seep' };
-type Profile = { display_name: string; picture: string | null; google_picture?: string | null; avatar_id?: AvatarId | null; status?: string; city?: string; username?: string | null; username_set?: boolean };
+type Profile = { display_name: string; picture: string | null; google_picture?: string | null; avatar_id?: AvatarId | null; status?: string; city?: string; username?: string | null; username_set?: boolean; guest?: boolean };
 type EmoteName = 'laugh' | 'wow' | 'clap' | 'heart' | 'bluff' | 'cool' | 'fire' | 'crown' | 'eyes' | 'sweat' | 'shrug';
 type DialogueName =
   | 'arre_bhai'
@@ -75,7 +77,14 @@ type AuthState =
   | { status: 'checking' }
   | { status: 'signed_out' }
   | { status: 'signing_in' }
-  | { status: 'signed_in'; profile: Profile };
+  | { status: 'signed_in'; profile: Profile }
+  | { status: 'guest'; profile: Profile };
+
+function authStateForProfile(profile: Profile): AuthState {
+  return profile.guest
+    ? { status: 'guest', profile }
+    : { status: 'signed_in', profile };
+}
 
 const R = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const sym: Record<string, string> = { H: '♥', D: '♦', C: '♣', S: '♠' };
@@ -203,6 +212,7 @@ function App() {
   });
   const [screen, setScreen] = useState<Screen>('splash');
   const [load, setLoad] = useState(0);
+  const [splashReady, setSplashReady] = useState(false);
   const [name, setName] = useState(localStorage.getItem('br_name') || '');
   const [code, setCode] = useState(inviteTarget?.roomCode || '');
   const [deckCount, setDeckCount] = useState(1);
@@ -214,7 +224,7 @@ function App() {
   const [error, setError] = useState('');
   const [authError, setAuthError] = useState('');
   const [auth, setAuth] = useState<AuthState>({ status: 'checking' });
-  const [authIntent, setAuthIntent] = useState<'play' | 'history' | 'profile' | 'friends' | 'invite' | null>(null);
+  const [authIntent, setAuthIntent] = useState<'play' | 'history' | 'profile' | 'stats' | 'friends' | 'invite' | null>(null);
   const [returnScreen, setReturnScreen] = useState<Screen>('menu');
   const [busy, setBusy] = useState(false);
   const [pausePanel, setPausePanel] = useState<'menu' | 'options'>('menu');
@@ -258,6 +268,9 @@ function App() {
   const [logsData, setLogsData] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [profileData, setProfileData] = useState<any>(null);
+  const [friendLeaderboard, setFriendLeaderboard] = useState<any[]>([]);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [leaderboardGame, setLeaderboardGame] = useState<'all' | 'bluff' | 'teen_patti' | 'drawing_guess' | 'seep'>('all');
   const [profileName, setProfileName] = useState('');
   const [profileStatus, setProfileStatus] = useState('');
   const [profileCity, setProfileCity] = useState('');
@@ -399,7 +412,8 @@ function App() {
     ).then(
       (profile: Profile) => {
         if (active) {
-          setAuth({ status: 'signed_in', profile });
+          setAuth(authStateForProfile(profile));
+          if (profile.guest) setName(profile.display_name);
           setAuthError('');
         }
       },
@@ -426,8 +440,26 @@ function App() {
   useEffect(() => {
     if (!authIntent || auth.status === 'checking' || auth.status === 'signing_in') return;
     if (auth.status === 'signed_out') {
-      setReturnScreen(authIntent === 'invite' ? inviteTarget?.screen || 'menu' : 'menu');
+      if (authIntent === 'invite') {
+        setReturnScreen(inviteTarget?.screen || 'menu');
+      }
       setScreen(authIntent === 'profile' ? 'profile' : 'signin');
+      return;
+    }
+    if (auth.status === 'guest') {
+      const intent = authIntent;
+      setAuthIntent(null);
+      if (intent === 'play') {
+        setScreen(returnScreen === 'game-entry' ? 'game-entry' : 'games');
+      } else if (intent === 'invite') {
+        setScreen(inviteTarget?.screen || 'menu');
+      } else if (intent === 'profile') {
+        setScreen('profile');
+      } else if (intent === 'stats') {
+        setScreen('stats');
+      } else {
+        setScreen('signin');
+      }
       return;
     }
     const intent = authIntent;
@@ -440,6 +472,8 @@ function App() {
       setScreen('friends');
     } else if (intent === 'invite') {
       setScreen(inviteTarget?.screen || 'menu');
+    } else if (intent === 'stats') {
+      void openStats();
     } else {
       void openHistory();
     }
@@ -461,11 +495,7 @@ function App() {
       setLoad((value) => {
         if (value >= 100) {
           window.clearInterval(timer);
-          window.setTimeout(() => setScreen((current) => (
-            current === 'splash'
-              ? inviteTarget?.screen || 'menu'
-              : current
-          )), 350);
+          window.setTimeout(() => setSplashReady(true), 350);
           return 100;
         }
         return Math.min(100, value + 7);
@@ -473,6 +503,13 @@ function App() {
     }, 80);
     return () => window.clearInterval(timer);
   }, [inviteTarget]);
+
+  useEffect(() => {
+    if (!splashReady || Capacitor.isNativePlatform()) return;
+    setScreen((current) => current === 'splash'
+      ? inviteTarget?.screen || (auth.status === 'signed_out' ? 'signin' : 'menu')
+      : current);
+  }, [auth.status, inviteTarget, splashReady]);
 
   async function handleRequestError(cause: unknown, retry?: () => Promise<any>) {
     const message = cause instanceof Error ? cause.message : 'The request failed.';
@@ -561,6 +598,10 @@ function App() {
   }
 
   async function openMenuHistory() {
+    if (auth.status !== 'signed_in') {
+      requestEntry('history');
+      return;
+    }
     setHomeTab('history');
     setError('');
     try {
@@ -624,6 +665,33 @@ function App() {
         setProfileStatus(profile.status || '');
         setProfileAvatarId(profile.avatar_id || null);
       });
+    }
+  }
+
+  async function openStats() {
+    setError('');
+    setScreen('stats');
+    setReturnScreen('stats');
+    if (auth.status !== 'signed_in') {
+      setFriendLeaderboard([]);
+      return;
+    }
+    setStatsLoading(true);
+    try {
+      const [profile, leaderboard] = await Promise.all([
+        api.profile(),
+        api.socialLeaderboard(),
+      ]);
+      setProfileData(profile);
+      setFriendLeaderboard(leaderboard.leaderboard || []);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load your stats.');
+      if (cause instanceof ApiError && cause.status === 401) {
+        setAuth({ status: 'signed_out' });
+        setScreen('signin');
+      }
+    } finally {
+      setStatsLoading(false);
     }
   }
 
@@ -753,6 +821,39 @@ function App() {
     }
   }
 
+  async function continueAsGuest() {
+    setBusy(true);
+    setAuthError('');
+    try {
+      const result = await api.guest();
+      const profile: Profile = {
+        display_name: result.display_name,
+        picture: null,
+        guest: true,
+      };
+      setAuth({ status: 'guest', profile });
+      setName(profile.display_name);
+      localStorage.setItem('br_name', profile.display_name);
+      const intent = authIntent;
+      setAuthIntent(null);
+      if (intent === 'play') {
+        setScreen(returnScreen === 'game-entry' ? 'game-entry' : 'games');
+      } else if (intent === 'invite') {
+        setScreen(inviteTarget?.screen || 'menu');
+      } else if (intent === 'profile') {
+        setScreen('profile');
+      } else if (intent === 'stats') {
+        setScreen('stats');
+      } else {
+        setScreen(returnScreen === 'signin' ? 'menu' : returnScreen);
+      }
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : 'Could not start guest mode.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function signedIn(profile: Profile) {
     setAuth({ status: 'signed_in', profile });
     setAuthError('');
@@ -781,7 +882,8 @@ function App() {
         setAuthError(`The game server is waking up. Retrying session check (${attempt}/${SESSION_RETRY_DELAYS.length - 1})…`);
       });
       if (!profile) return;
-      setAuth({ status: 'signed_in', profile });
+      setAuth(authStateForProfile(profile));
+      if (profile.guest) setName(profile.display_name);
       setAuthError('');
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
@@ -1139,15 +1241,25 @@ function App() {
   );
 
   if (screen === 'splash') {
+    const launch = () => {
+      if (inviteTarget) {
+        setScreen(inviteTarget.screen);
+      } else if (auth.status === 'signed_out') {
+        setScreen('signin');
+      } else {
+        setScreen('menu');
+      }
+    };
     return (
       <main className="splash has-hb">
         <HomeBackdrop />
         <div className="suits splash-suits" aria-hidden="true"><span>♠</span><i>♥</i><span>♣</span><i>♦</i></div>
-        <h1>PLAY<span>ADDA</span></h1>
+        <h1>BLUFF <span>ROYALE</span></h1>
         <p>YOUR NEXT GAME STARTS HERE</p>
         <div className="loader" role="progressbar" aria-label="Loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={load}><b style={{ width: `${load}%` }} /></div>
-        <small>SETTING UP THE LOBBY · {load}%</small>
-        <footer>© 2026 PLAYADDA · ALL RIGHTS RESERVED</footer>
+        <small>{splashReady ? 'READY WHEN YOU ARE' : `SETTING UP THE TABLE · ${load}%`}</small>
+        {splashReady && Capacitor.isNativePlatform() && <button className="splash-start" type="button" onClick={launch}>TAP TO START</button>}
+        <footer>© 2026 BLUFF ROYALE · ALL RIGHTS RESERVED</footer>
       </main>
     );
   }
@@ -1160,9 +1272,11 @@ function App() {
         <HomeBackdrop subtle />
         {back}
         <section className="signin-panel" aria-labelledby="signin-title">
-          <span className="eyebrow">PLAYADDA</span>
+          <span className="eyebrow">BLUFF ROYALE</span>
           <h2 id="signin-title">TAKE A SEAT</h2>
-          <p>Sign in to create or join a private table and see your match history.</p>
+          <p>{auth.status === 'guest'
+            ? 'You are playing as a guest. Sign in to create a profile, keep match history, and connect with friends.'
+            : 'Sign in to save your profile and match history, or continue as a guest to play online without saved stats.'}</p>
           {auth.status === 'signing_in' && <p role="status">Signing in…</p>}
           <GoogleSignIn
             onSigningIn={() => {
@@ -1178,6 +1292,16 @@ function App() {
               setAuthError(message);
             }}
           />
+          {auth.status !== 'guest' && auth.status !== 'signed_in' && (
+            <button type="button" className="dark" disabled={busy || auth.status === 'signing_in'} onClick={() => void continueAsGuest()}>
+              {busy ? 'STARTING GUEST SESSION…' : 'CONTINUE AS GUEST'}
+            </button>
+          )}
+          {auth.status === 'guest' && (
+            <button type="button" className="dark" onClick={() => { setAuthIntent(null); setScreen('menu'); }}>
+              CONTINUE AS GUEST
+            </button>
+          )}
           {authError && <div className="err" role="alert">{authError}</div>}
           {auth.status === 'checking' && authError && (
             <button className="dark" onClick={() => void retrySessionCheck()}>RETRY SESSION CHECK</button>
@@ -1209,7 +1333,7 @@ function App() {
             <button className="home-profile" aria-label="Profile" title="Profile" onClick={() => auth.status === 'signed_in' ? void openProfile() : setScreen('profile')}>
               {auth.status === 'signed_in' && auth.profile.picture
                 ? <img src={auth.profile.picture} alt="" referrerPolicy="no-referrer" />
-                : <span>{auth.status === 'signed_in' ? auth.profile.display_name.slice(0, 1).toUpperCase() : 'P'}</span>}
+                : <span>{auth.status === 'signed_in' || auth.status === 'guest' ? auth.profile.display_name.slice(0, 1).toUpperCase() : 'P'}</span>}
             </button>
             <button className="home-announcement-button" aria-label="Announcements" title="Announcements" onClick={() => auth.status === 'signed_in' ? void openAnnouncements() : setScreen('profile')}>
               <svg className="announcement-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l8 4V6l-8 4H4Z"/><path d="M15 9.2c1.7.1 3 1.3 3 2.8s-1.3 2.7-3 2.8M7 14v4h3l1-1"/><circle cx="4" cy="12" r="1.8"/></svg>
@@ -1233,10 +1357,11 @@ function App() {
             </button>
           </div>
           <nav className="home-icon-nav" aria-label="Game actions">
-            <button className="home-icon-button" aria-label="Stats" title="Stats" onClick={() => auth.status === 'signed_in' ? void openProfile() : setScreen('profile')}><svg className="stats-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11h3v9H5Zm5.5 0V6h3v14h-3Zm5.5 0V3h3v17h-3Z"/><path d="M3 21h18"/></svg></button>
-            <button className="home-icon-button friend-icon" aria-label="Friends" title="Friends" onClick={() => auth.status === 'signed_in' ? setScreen('friends') : requestEntry('friends')}>
+            <button className="home-icon-button" aria-label="Stats" title="Stats" onClick={() => void openStats()}><svg className="stats-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11h3v9H5Zm5.5 0V6h3v14h-3Zm5.5 0V3h3v17h-3Z"/><path d="M3 21h18"/></svg></button>
+            <button className="home-icon-button friend-icon" aria-label={`Friends${friendsOnline ? `, ${friendsOnline} online` : ''}${friendRequests ? `, ${friendRequests} new requests` : ''}`} title="Friends" onClick={() => auth.status === 'signed_in' ? setScreen('friends') : requestEntry('friends')}>
               <svg className="friends-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.5"/><path d="M3.5 19c.4-3.7 2.3-5.5 5.5-5.5s5.1 1.8 5.5 5.5H3.5Zm10.5-1.1c.3-2.4 1.7-3.8 4-3.8 2.3 0 3.7 1.4 4 3.8H14Z"/></svg>
-              {friendRequests > 0 ? <b className="friend-request-badge">{friendRequests}</b> : friendsOnline > 0 ? <b className="friend-online-badge">{friendsOnline}</b> : null}
+              {friendsOnline > 0 && <b className="friend-online-badge">{friendsOnline > 9 ? '9+' : friendsOnline}</b>}
+              {friendRequests > 0 && <b className="friend-request-badge">{friendRequests > 9 ? '9+' : friendRequests}</b>}
             </button>
             <button className="home-icon-button" aria-label="Settings" title="Settings" onClick={() => setScreen('options')}><span className="settings-symbol" aria-hidden="true">⚙</span></button>
             <button className="home-icon-button" aria-label="About" title="About" onClick={() => setScreen('guide')}><span className="about-symbol" aria-hidden="true">ⓘ</span></button>
@@ -1249,7 +1374,7 @@ function App() {
           <div className="download-menu-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDownloadMenuOpen(false); }}>
             <section className="download-menu" role="dialog" aria-modal="true" aria-labelledby="download-menu-title">
               <button type="button" className="download-menu-close" aria-label="Close download menu" onClick={() => setDownloadMenuOpen(false)}>×</button>
-              <span className="eyebrow">PLAYADDA FOR ANDROID</span>
+              <span className="eyebrow">BLUFF ROYALE FOR ANDROID</span>
               <h2 id="download-menu-title">GET THE APP</h2>
               {androidApkUrl
                 ? <a className="gold download-app-link" href={androidApkUrl}>DOWNLOAD ANDROID APK</a>
@@ -1263,7 +1388,7 @@ function App() {
           <section className="home-stage" aria-label="Bluff Royale">
             <div className="home-stage-suits" aria-hidden="true"><span>♠</span><span>♥</span><span>♣</span><span>♦</span></div>
             <div className="home-stage-copy">
-              <span className="home-brand-tag">PLAYADDA</span>
+              <span className="home-brand-tag">BLUFF ROYALE</span>
               <h1>BLUFF <b className="shimmer-text">ROYALE</b></h1>
               <p>Read the table. Sell the story. Catch the bluff.</p>
               <a className="home-cta" href="#home-games" onClick={(event) => { event.preventDefault(); document.getElementById('home-games')?.scrollIntoView({ behavior: motion ? 'smooth' : 'auto', block: 'center' }); }}>CHOOSE A GAME <span aria-hidden="true">↓</span></a>
@@ -1352,7 +1477,7 @@ function App() {
           )}
           <small className="privacy-note">We count anonymous page visits. Sign-in emails are not used for traffic analytics.</small>
         </section>}
-        {homeTab === 'stage' && <footer>BLUFF ROYALE · v0.9 · © 2026</footer>}
+        {homeTab === 'stage' && <footer>BLUFF ROYALE · v2.1.0 · © 2026</footer>}
       </main>
     );
   }
@@ -1367,7 +1492,7 @@ function App() {
     const meta = gameMeta[gameEntryType];
     const roomScreen = meta.room as Screen;
     const startQuick = async () => {
-      if (auth.status !== 'signed_in') {
+      if (auth.status !== 'signed_in' && auth.status !== 'guest') {
         setAuthIntent('play');
         setReturnScreen('game-entry');
         return;
@@ -1376,7 +1501,10 @@ function App() {
       if (gameEntryType === 'bluff') {
         setBusy(true);
         try {
-          const match = await api.quickMatch(name || auth.profile.display_name, deckCount);
+          const match = await api.quickMatch(
+            auth.status === 'guest' ? auth.profile.display_name : name || auth.profile.display_name,
+            deckCount,
+          );
           setSession({ gameId: match.game_id, playerId: match.player_id, name: match.player_name });
           setScreen('lobby');
         } catch (cause) {
@@ -1415,7 +1543,7 @@ function App() {
               <button type="button" className="gold" disabled={busy} onClick={() => void startQuick()}><b>{busy ? 'SEARCHING…' : 'PLAY NOW'}</b><small>Quick match · find a table and start</small></button>
             )}
             <button type="button" className="dark" onClick={() => {
-              if (auth.status !== 'signed_in') {
+              if (auth.status !== 'signed_in' && auth.status !== 'guest') {
                 setAuthIntent('play');
                 setReturnScreen(roomScreen);
                 return;
@@ -1436,7 +1564,7 @@ function App() {
       <main className="page announcements-page">
         {back}
         <section className="announcements-panel">
-          <span className="eyebrow">PLAYADDA BULLETIN</span>
+          <span className="eyebrow">BLUFF ROYALE BULLETIN</span>
           <h2>ANNOUNCEMENTS</h2>
           {admin && (
             <form className="announcement-admin-form" onSubmit={(event) => void publishAnnouncement(event)}>
@@ -1477,7 +1605,7 @@ function App() {
       <main className="page support-page">
         {back}
         <section className="support-panel">
-          <span className="eyebrow">PLAYADDA SUPPORT</span>
+          <span className="eyebrow">BLUFF ROYALE SUPPORT</span>
           <h2>HOW CAN WE HELP?</h2>
           <div className="support-card">
             <span className="support-card-icon" aria-hidden="true">@</span>
@@ -1490,7 +1618,7 @@ function App() {
           </div>
           <div className="support-actions">
             <button className="gold" onClick={() => {
-              window.location.href = 'mailto:architdogra07@gmail.com?subject=PlayAdda%20Support&body=Player%20name%3A%0ARoom%20code%20(if%20any)%3A%0AIssue%20details%3A%0AExpected%20result%3A';
+              window.location.href = 'mailto:architdogra07@gmail.com?subject=Bluff%20Royale%20Support&body=Player%20name%3A%0ARoom%20code%20(if%20any)%3A%0AIssue%20details%3A%0AExpected%20result%3A';
             }}>SEND EMAIL</button>
             <button className="dark" onClick={async () => {
               try {
@@ -1568,17 +1696,19 @@ function App() {
         <section className="profile-panel">
           <span className="eyebrow">YOUR PLAYER CARD</span>
           <h2>PROFILE</h2>
-          {(auth.status === 'signed_out' || auth.status === 'checking' || auth.status === 'signing_in') && (
+          {(auth.status === 'signed_out' || auth.status === 'checking' || auth.status === 'signing_in' || auth.status === 'guest') && (
             <div className="profile-signin">
               <div className="profile-signin-card">
                 <span>♠</span>
-                <small>PLAYADDA</small>
+                <small>BLUFF ROYALE</small>
                 <b>PLAYER PASS</b>
               </div>
               <div className="profile-signin-copy">
                 <span className="eyebrow">ONE ACCOUNT · ALL TABLES</span>
-                <h3>Sign in to enter the PlayAdda table</h3>
-                <p>Sign in to enter the table and reserve your unique player name.</p>
+                <h3>{auth.status === 'guest' ? 'Your guest seat is ready' : 'Create your player account'}</h3>
+                <p>{auth.status === 'guest'
+                  ? 'Guest play has no persistent profile or saved match stats. Sign in to keep your history and connect with friends.'
+                  : 'Sign in to reserve your unique player name, save match history, and connect with friends.'}</p>
               </div>
               <GoogleSignIn
                 onSigningIn={() => setAuth({ status: 'signing_in' })}
@@ -1600,9 +1730,6 @@ function App() {
             <>
               <div className="profile-player-card">
                 <PlayerCardView data={toCardData(profileData)} />
-              </div>
-              <div className="profile-card-skills">
-                <SkillRadar stats={profileData.stats} />
               </div>
               <form className="profile-form" onSubmit={(event) => void saveProfile(event)}>
                 {profileData.username_set
@@ -1644,25 +1771,129 @@ function App() {
                 <label>GOOGLE EMAIL<input value={profileData.email} readOnly aria-readonly="true" /><small>Verified by Google and read-only.</small></label>
                 <button className="gold" type="submit" disabled={profileSaving || !profileName.trim()}>{profileSaving ? 'SAVING…' : 'SAVE PROFILE'}</button>
               </form>
-              <div className="profile-stats">
-                <article><b>{profileData.stats.games_played}</b><span>GAMES PLAYED</span></article>
-                <article><b>{profileData.stats.bluff_wins}</b><span>BLUFF WINS</span></article>
-                <article><b>{profileData.stats.teen_patti_games}</b><span>TEEN PATTI GAMES</span></article>
-                <article><b>{profileData.stats.teen_patti_wins}</b><span>TEEN PATTI WINS</span></article>
-                <article><b>{profileData.stats.teen_patti_won}</b><span>COINS WON</span></article>
-                <article><b>{profileData.stats.teen_patti_lost}</b><span>COINS LOST</span></article>
-                <article><b>{profileData.stats.teen_patti_net > 0 ? '+' : ''}{profileData.stats.teen_patti_net}</b><span>NET COINS</span></article>
-                <article><b>{profileData.stats.drawing_guess_games || 0}</b><span>DRAW &amp; GUESS GAMES</span></article>
-                <article><b>{profileData.stats.drawing_guess_wins || 0}</b><span>DRAW &amp; GUESS WINS</span></article>
-                <article><b>{profileData.stats.seep_games || 0}</b><span>SEEP GAMES</span></article>
-                <article><b>{profileData.stats.seep_wins || 0}</b><span>SEEP WINS</span></article>
-              </div>
               <div className="profile-card-actions">
                 <button className="dark" onClick={() => void openHistory()}>VIEW GAME HISTORY</button>
                 <ShareCardButton data={toCardData(profileData)} />
               </div>
             </>
           )}
+          {error && <div className="err" role="alert">{error}</div>}
+        </section>
+      </main>
+    );
+  }
+
+  if (screen === 'stats') {
+    const stats = auth.status === 'signed_in' ? profileData?.stats : null;
+    const gameStats = stats ? [
+      { key: 'bluff', title: 'Bluff Royale', games: stats.bluff_games || 0, wins: stats.bluff_wins || 0 },
+      { key: 'teen_patti', title: 'Teen Patti', games: stats.teen_patti_games || 0, wins: stats.teen_patti_wins || 0 },
+      { key: 'drawing_guess', title: 'Draw & Guess', games: stats.drawing_guess_games || 0, wins: stats.drawing_guess_wins || 0 },
+      { key: 'seep', title: 'Seep', games: stats.seep_games || 0, wins: stats.seep_wins || 0 },
+    ] : [];
+    const gamesPlayed = stats?.games_played || 0;
+    const wins = gameStats.reduce((total, game) => total + game.wins, 0);
+    const winRate = gamesPlayed ? Math.round((wins / gamesPlayed) * 100) : 0;
+    const leaderboard = friendLeaderboard.map((player) => {
+      const selected = leaderboardGame === 'all'
+        ? { games: player.games_played, wins: player.wins }
+        : player.games_by_type?.[leaderboardGame] || { games: 0, wins: 0 };
+      return {
+        ...player,
+        selectedGames: selected.games,
+        selectedWins: selected.wins,
+        selectedRate: selected.games ? Math.round((selected.wins / selected.games) * 100) : 0,
+      };
+    }).sort((left, right) => (
+      right.selectedWins - left.selectedWins
+      || right.selectedRate - left.selectedRate
+      || right.selectedGames - left.selectedGames
+      || left.display_name.localeCompare(right.display_name)
+    ));
+
+    return (
+      <main className="page stats-page">
+        {back}
+        <section className="stats-panel">
+          <span className="eyebrow">YOUR PERFORMANCE</span>
+          <h2>GAME STATS</h2>
+          {auth.status !== 'signed_in' ? (
+            <div className="stats-signin">
+              <span aria-hidden="true">♠</span>
+              <h3>{auth.status === 'guest' ? 'Guest stats are not saved' : 'Sign in to track your game'}</h3>
+              <p>{auth.status === 'guest'
+                ? 'Your guest matches are not attached to an account. Sign in to save future stats and compare scores with friends.'
+                : 'Sign in to see your game record, win rates, and the leaderboard among your friends.'}</p>
+              <button className="gold" type="button" onClick={() => {
+                setAuthIntent(null);
+                setReturnScreen('stats');
+                setScreen('signin');
+              }}>SIGN IN TO VIEW STATS</button>
+            </div>
+          ) : statsLoading ? (
+            <p className="stats-loading" role="status">Loading your game stats…</p>
+          ) : stats ? (
+            <>
+              <div className="stats-overview">
+                <article><b>{gamesPlayed}</b><span>GAMES PLAYED</span></article>
+                <article><b>{wins}</b><span>GAMES WON</span></article>
+                <article><b>{winRate}%</b><span>WIN RATE</span></article>
+                <article><b>{stats.teen_patti_net > 0 ? '+' : ''}{stats.teen_patti_net || 0}</b><span>TEEN PATTI NET COINS</span></article>
+              </div>
+              <div className="stats-details">
+                <section className="stats-chart" aria-labelledby="stats-chart-title">
+                  <header><span className="eyebrow">MATCH RECORD</span><h3 id="stats-chart-title">PERFORMANCE BY GAME</h3></header>
+                  {gameStats.map((game) => {
+                    const percentage = game.games ? Math.round((game.wins / game.games) * 100) : 0;
+                    return (
+                      <article className="stats-game-row" key={game.key}>
+                        <div className="stats-game-heading"><b>{game.title}</b><span>{game.wins} wins · {game.games} played</span></div>
+                        <div className="stats-bar" role="img" aria-label={`${game.title}: ${game.wins} wins out of ${game.games} games`}>
+                          <span style={{ width: `${percentage}%` }} />
+                        </div>
+                        <small>{percentage}% win rate</small>
+                      </article>
+                    );
+                  })}
+                </section>
+                <section className="stats-radar" aria-label="Skill visualization">
+                  <SkillRadar stats={stats} />
+                </section>
+              </div>
+              <section className="friends-leaderboard" aria-labelledby="friends-leaderboard-title">
+                <header>
+                  <div><span className="eyebrow">FRIEND GROUP</span><h3 id="friends-leaderboard-title">LEADERBOARD</h3></div>
+                  <label>
+                    <span className="sr-only">Leaderboard game</span>
+                    <select value={leaderboardGame} onChange={(event) => setLeaderboardGame(event.target.value as typeof leaderboardGame)}>
+                      <option value="all">All games</option>
+                      <option value="bluff">Bluff Royale</option>
+                      <option value="teen_patti">Teen Patti</option>
+                      <option value="drawing_guess">Draw &amp; Guess</option>
+                      <option value="seep">Seep</option>
+                    </select>
+                  </label>
+                </header>
+                {leaderboard.length > 1 ? (
+                  <ol className="leaderboard-list">
+                    {leaderboard.map((player, index) => (
+                      <li className={player.is_me ? 'leaderboard-self' : ''} key={player.user_id}>
+                        <b className="leaderboard-rank">{index + 1}</b>
+                        {player.picture
+                          ? <img src={player.picture} alt="" referrerPolicy="no-referrer" />
+                          : <span className="leaderboard-avatar">{player.display_name.slice(0, 1).toUpperCase()}</span>}
+                        <span className="leaderboard-name">{player.display_name}{player.is_me ? ' · YOU' : ''}</span>
+                        <span className="leaderboard-score"><b>{player.selectedWins}</b><small>WINS</small></span>
+                        <span className="leaderboard-score"><b>{player.selectedRate}%</b><small>WIN RATE</small></span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="stats-empty">Add friends to compare your records here. Your own stats will appear once you finish a match.</p>
+                )}
+              </section>
+            </>
+          ) : <p className="stats-loading" role="status">Stats are not available right now.</p>}
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>
@@ -1895,7 +2126,7 @@ function App() {
         <main className="page casino bl-connecting">
           {back}
           <section className="lobby" role="status" aria-live="polite">
-            <span className="eyebrow">PLAYADDA · BLUFF</span>
+            <span className="eyebrow">BLUFF ROYALE · BLUFF</span>
             <h2>OPENING TABLE…</h2>
             <i className="bl-spinner" aria-hidden="true" />
             {error && <div className="err" role="alert">{error}</div>}
@@ -2016,7 +2247,7 @@ function App() {
     return (
       <main className={`game bl-game ${motion ? 'motion' : ''}${shake ? ' bl-shake' : ''}${dealIntro ? ' bl-dealing' : ''}`}>
         <header>
-          <div className="smallbrand">PLAYADDA · BLUFF</div>
+          <div className="smallbrand">BLUFF ROYALE · BLUFF</div>
           <div className="bl-code">TABLE <b>{session.gameId}</b></div>
           {accountChip()}
           <div className="bl-head-actions">

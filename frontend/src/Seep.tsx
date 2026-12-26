@@ -152,6 +152,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
   const [floorFx, setFloorFx] = useState<Record<string, string>>({});
   const [bidFx, setBidFx] = useState<{ key: number; value: number; name: string } | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatPopup, setChatPopup] = useState<{ key: string; name: string; text: string } | null>(null);
   const [seenChat, setSeenChat] = useState(0);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [tick, setTick] = useState(0);
@@ -164,6 +165,8 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
   const roomRef = useRef<any>(null);
   const roomFetchedAt = useRef(0);
   const lastMoveSeq = useRef<number | null>(null);
+  const lastChatPopupKey = useRef<string | null>(null);
+  const chatPopupInitialized = useRef(false);
   const lastDealKey = useRef('');
   const lastTurnKey = useRef('');
   const lastSeepKey = useRef('');
@@ -471,6 +474,45 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
     chatEnd.current?.scrollTo?.({ top: chatEnd.current.scrollHeight });
   }, [chatCount, chatOpen]);
 
+  useEffect(() => {
+    if (!game) return;
+    const newest = game.recent_emotes?.[0];
+    if (!chatPopupInitialized.current) {
+      chatPopupInitialized.current = true;
+      lastChatPopupKey.current = newest
+        ? `${newest.player_id}-${newest.created_at}`
+        : null;
+      return;
+    }
+    if (!newest) return;
+    const key = `${newest.player_id}-${newest.created_at}`;
+    if (lastChatPopupKey.current === key) return;
+    lastChatPopupKey.current = key;
+    const author = room?.players?.find((player: any) => player.id === newest.player_id)?.name
+      || newest.player_name
+      || 'Player';
+    const text = newest.kind === 'report'
+      ? `REPORT: ${newest.target_name} · ${newest.reason?.toUpperCase()}`
+      : newest.kind === 'custom'
+        ? newest.custom_text
+        : newest.kind === 'dialogue'
+          ? talkLines.find(([dialogue]) => dialogue === newest.dialogue)?.[1]
+          : newest.kind === 'system'
+            ? newest.system_event
+            : newest.emote;
+    setChatPopup({
+      key,
+      name: newest.kind === 'report' ? 'MODERATION NOTICE' : author,
+      text: text || 'Reacted',
+    });
+  }, [game?.recent_emotes, room?.players]);
+
+  useEffect(() => {
+    if (!chatPopup) return;
+    const timer = window.setTimeout(() => setChatPopup(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [chatPopup]);
+
   async function run(action: () => Promise<any>, refreshAfter = true) {
     setBusy(true);
     setError('');
@@ -623,7 +665,7 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
         <button type="button" className="back" onClick={onExit}>← GAMES</button>
         {banner}
         <section className="seep-entry">
-          <span className="eyebrow">PLAYADDA · CLASSIC INDIAN CARD GAME</span>
+          <span className="eyebrow">BLUFF ROYALE · CLASSIC INDIAN CARD GAME</span>
           <h1>SEEP</h1>
           <p>Build houses. Sweep the floor. Win the match.</p>
           <label htmlFor={nameId}>PLAYER NAME</label>
@@ -911,6 +953,12 @@ export default function Seep({ initialName, initialCode = '', playSound: rawPlay
 
   return (
     <main className={`${rootClass} seep-table-page${dealing ? ' seep-is-dealing' : ''}${isTurn ? ' seep-my-turn' : ''}`}>
+      {chatPopup && (
+        <aside className="seep-transient-chat" key={chatPopup.key} role="status">
+          <span>{chatPopup.text}</span>
+          <b>{chatPopup.name}</b>
+        </aside>
+      )}
       <header className="seep-header">
         <button type="button" onClick={() => (isSpectating || ['hand_complete', 'baazi_complete'].includes(game.status) ? void leaveRoom() : setConfirmLeave(true))}>← EXIT</button>
         <b><span aria-hidden="true">♠</span> SEEP</b>

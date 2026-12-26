@@ -80,13 +80,13 @@ export default function FriendsHub({ onBack, onEnterRoom }: Props) {
     try {
       if (navigator.share) {
         await navigator.share({
-          title: 'Add me on PlayAdda',
-          text: `Add me as a friend on PlayAdda with my friend code: ${data.friend_code}`,
+          title: 'Add me on Bluff Royale',
+          text: `Add me as a friend on Bluff Royale with my friend code: ${data.friend_code}`,
         });
         setNotice('Friend code shared.');
       } else {
         await navigator.clipboard.writeText(
-          `Add me as a friend on PlayAdda with my friend code: ${data.friend_code}`,
+          `Add me as a friend on Bluff Royale with my friend code: ${data.friend_code}`,
         );
         setNotice('Friend code message copied.');
       }
@@ -114,7 +114,7 @@ export default function FriendsHub({ onBack, onEnterRoom }: Props) {
     <main className="page friends-page">
       <button className="back" type="button" onClick={onBack}>← MENU</button>
       <section className="friends-panel">
-        <span className="eyebrow">PLAYADDA · YOUR PEOPLE</span>
+        <span className="eyebrow">BLUFF ROYALE · YOUR PEOPLE</span>
         <h2>FRIENDS &amp; INVITES</h2>
         {data && (
           <>
@@ -156,7 +156,13 @@ export default function FriendsHub({ onBack, onEnterRoom }: Props) {
                 <article className="friend-row" key={friend.id}>
                   <div className="friend-identity">
                     {friend.picture ? <img src={friend.picture} alt="" referrerPolicy="no-referrer" /> : <span>{friend.display_name.slice(0, 1).toUpperCase()}</span>}
-                    <div><b>{friend.display_name}</b><small>{friend.friend_code}</small></div>
+                    <div className="friend-identity-copy">
+                      <b>{friend.display_name}</b>
+                      <small className={`friend-presence${friend.online ? ' is-online' : ''}`}>
+                        <i aria-hidden="true" />{friend.online ? 'ONLINE' : 'OFFLINE'}
+                      </small>
+                      <small>{friend.friend_code}</small>
+                    </div>
                   </div>
                   <button className="dark" disabled={busy} onClick={() => {
                     if (window.confirm(`Remove ${friend.display_name} from your friends?`)) {

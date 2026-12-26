@@ -50,6 +50,19 @@ class DailyMetric(Base):
     count: Mapped[int] = mapped_column(Integer, default=0)
 
 
+def _history_user_id(room, player_id):
+    user_id = getattr(room, "seat_users", {}).get(player_id)
+    return None if user_id and user_id.startswith("guest_") else user_id
+
+
+def _history_participant_ids(room):
+    return {
+        user_id
+        for user_id in getattr(room, "seat_users", {}).values()
+        if user_id and not user_id.startswith("guest_")
+    }
+
+
 def record_metric_with_session(session, name):
     day = date.today().isoformat()
     values = {"day": day, "name": name, "count": 1}
@@ -308,6 +321,10 @@ class History:
     def save(self, room):
         if room.history_saved:
             return
+        participants = _history_participant_ids(room)
+        if not participants:
+            room.history_saved = True
+            return
 
         with self.Session.begin() as session:
             match = Match(
@@ -319,7 +336,7 @@ class History:
                         {
                             "id": player.id,
                             "name": player.name,
-                            "user_id": room.seat_users.get(player.id),
+                            "user_id": _history_user_id(room, player.id),
                         }
                         for player in room.game.players
                     ]
@@ -328,7 +345,7 @@ class History:
             )
             session.add(match)
             session.flush()
-            for user_id in set(getattr(room, "seat_users", {}).values()):
+            for user_id in participants:
                 session.add(
                     MatchParticipation(match_id=match.id, user_id=user_id)
                 )
@@ -337,6 +354,10 @@ class History:
     def save_teen_patti(self, room):
         if room.history_saved:
             return
+        participants = _history_participant_ids(room)
+        if not participants:
+            room.history_saved = True
+            return
         from .api.teen_patti_manager import TeenPattiManager
 
         standings = TeenPattiManager.match_standings(room)
@@ -344,7 +365,7 @@ class History:
         player_data = [
             {
                 "id": player.id,
-                "user_id": room.seat_users.get(player.id),
+                "user_id": _history_user_id(room, player.id),
                 "name": player.name,
                 "coins": player.coins,
                 "contributed": next(
@@ -389,7 +410,7 @@ class History:
                         {
                             "id": player.id,
                             "name": player.name,
-                            "user_id": room.seat_users.get(player.id),
+                            "user_id": _history_user_id(room, player.id),
                         }
                         for player in room.players
                     ]
@@ -400,12 +421,16 @@ class History:
             )
             session.add(match)
             session.flush()
-            for user_id in set(room.seat_users.values()):
+            for user_id in participants:
                 session.add(MatchParticipation(match_id=match.id, user_id=user_id))
         room.history_saved = True
 
     def save_drawing_match(self, room):
         if room.history_saved:
+            return
+        participants = _history_participant_ids(room)
+        if not participants:
+            room.history_saved = True
             return
         standings = sorted(
             room.players,
@@ -419,7 +444,7 @@ class History:
         players_data = [
             {
                 "id": player.id,
-                "user_id": room.seat_users.get(player.id),
+                "user_id": _history_user_id(room, player.id),
                 "name": player.name,
                 "score": player.score,
                 "turns_drawn": player.turns_drawn,
@@ -447,7 +472,7 @@ class History:
                         {
                             "id": player.id,
                             "name": player.name,
-                            "user_id": room.seat_users.get(player.id),
+                            "user_id": _history_user_id(room, player.id),
                         }
                         for player in room.players
                     ]
@@ -458,12 +483,16 @@ class History:
             )
             session.add(match)
             session.flush()
-            for user_id in set(room.seat_users.values()):
+            for user_id in participants:
                 session.add(MatchParticipation(match_id=match.id, user_id=user_id))
         room.history_saved = True
 
     def save_seep_match(self, room):
         if room.history_saved:
+            return
+        participants = _history_participant_ids(room)
+        if not participants:
+            room.history_saved = True
             return
         game = room.game
         ordered_players = sorted(
@@ -477,7 +506,7 @@ class History:
         players_data = [
             {
                 "id": player.id,
-                "user_id": room.seat_users.get(player.id),
+                "user_id": _history_user_id(room, player.id),
                 "name": player.name,
                 "team": game._team(index),
                 "score": game.team_scores[game._team(index)],
@@ -506,7 +535,7 @@ class History:
                 finished_at=datetime.now(timezone.utc),
                 players_json=json.dumps(
                     [
-                        {"id": player.id, "name": player.name, "user_id": room.seat_users.get(player.id)}
+                        {"id": player.id, "name": player.name, "user_id": _history_user_id(room, player.id)}
                         for player in room.players
                     ]
                 ),
@@ -516,7 +545,7 @@ class History:
             )
             session.add(match)
             session.flush()
-            for user_id in set(room.seat_users.values()):
+            for user_id in participants:
                 session.add(MatchParticipation(match_id=match.id, user_id=user_id))
         room.history_saved = True
 

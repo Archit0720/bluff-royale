@@ -88,8 +88,8 @@ export default function PlayerCardView({ data, headingId }: { data: CardData; he
         </ul>
       )}
       <footer className="pc-foot">
-        <span>{since ? `MEMBER SINCE ${since.toUpperCase()}` : 'PLAYADDA MEMBER'}</span>
-        <b>PLAYADDA</b>
+        <span>{since ? `MEMBER SINCE ${since.toUpperCase()}` : 'BLUFF ROYALE MEMBER'}</span>
+        <b>BLUFF ROYALE</b>
       </footer>
     </article>
   );

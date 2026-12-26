@@ -1,6 +1,6 @@
 {
   "appId": "com.playadda.game",
-  "appName": "PlayAdda",
+  "appName": "Bluff Royale",
   "webDir": "dist",
   "plugins": {
     "SocialLogin": {

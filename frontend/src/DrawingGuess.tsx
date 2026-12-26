@@ -904,7 +904,7 @@ export default function DrawingGuess({
         <main className={`page dg-page${shellClass}`}>
           <button type="button" className="back" onClick={onExit}>← GAMES</button>
           <section className="dg-entry" aria-live="polite">
-            <span className="eyebrow">PLAYADDA · QUICK MATCH</span>
+            <span className="eyebrow">BLUFF ROYALE · QUICK MATCH</span>
             <h2>{error ? 'COULD NOT FIND A TABLE' : 'FINDING YOUR CANVAS…'}</h2>
             {error && <div className="err" role="alert">{error}</div>}
             {error && <button type="button" className="gold" disabled={busy} onClick={() => void run(startQuickMatch, false)}>TRY AGAIN</button>}
@@ -916,7 +916,7 @@ export default function DrawingGuess({
       <main className={`page dg-page${shellClass}`}>
         <button type="button" className="back" onClick={onExit}>← GAMES</button>
         <section className="dg-entry">
-          <span className="eyebrow">PLAYADDA · PARTY CANVAS</span>
+          <span className="eyebrow">BLUFF ROYALE · PARTY CANVAS</span>
           <h1>DRAW <b>&amp;</b> GUESS</h1>
           <p>One secret word. One sketch. A whole table of wild guesses.</p>
           <div className="dg-or">PRIVATE ROOMS · PLAY WITH FRIENDS</div>

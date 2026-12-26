@@ -30,7 +30,7 @@ async def quick_match(
     identity=Depends(current_identity),
 ):
     try:
-        profile = request.app.state.auth.profile(identity.user_id) or {}
+        profile = request.app.state.auth.profile_for_identity(identity) or {}
         room, player = await manager(request).quick_match(
             identity.user_id,
             profile.get("display_name", "Player"),
@@ -63,7 +63,7 @@ async def create_room(
     identity=Depends(current_identity),
 ):
     try:
-        profile = request.app.state.auth.profile(identity.user_id) or {}
+        profile = request.app.state.auth.profile_for_identity(identity) or {}
         room, player = await manager(request).create(
             identity.user_id,
             body.player_name,
@@ -82,7 +82,7 @@ async def join_room(
     identity=Depends(current_identity),
 ):
     try:
-        profile = request.app.state.auth.profile(identity.user_id) or {}
+        profile = request.app.state.auth.profile_for_identity(identity) or {}
         room, player = await manager(request).join(
             gid,
             identity.user_id,
@@ -191,7 +191,7 @@ async def rematch(gid: str, request: Request, identity=Depends(current_identity)
 @router.post("/{gid}/spectate")
 async def spectate(gid: str, request: Request, identity=Depends(current_identity)):
     try:
-        profile = request.app.state.auth.profile(identity.user_id) or {}
+        profile = request.app.state.auth.profile_for_identity(identity) or {}
         room = await manager(request).spectate(gid, identity.user_id, profile)
         return {"game_id": room.id, "status": room.status, "spectating": True}
     except (KeyError, PermissionError, ValueError, RuntimeError) as error:

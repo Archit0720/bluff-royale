@@ -357,9 +357,13 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
             ? 'LEFT THE TABLE'
             : emotes.find(([k]) => k === newest.emote)?.[1];
     setPopup({ key, name: newest.kind === 'report' ? 'MODERATION NOTICE' : author, text: text || 'Reacted' });
+  }, [room?.recent_emotes]);
+
+  useEffect(() => {
+    if (!popup) return;
     const timer = window.setTimeout(() => setPopup(null), 3000);
     return () => window.clearTimeout(timer);
-  }, [room?.recent_emotes]);
+  }, [popup]);
 
   /* showdown dialog */
   useEffect(() => {
@@ -636,10 +640,10 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
       <main className="page tp-page">
         <button type="button" className="back" onClick={onExit}>← GAMES</button>
         <section className="tp-entry">
-          <span className="eyebrow">PLAYADDA · VIRTUAL COINS ONLY</span>
+          <span className="eyebrow">BLUFF ROYALE · VIRTUAL COINS ONLY</span>
           <h1>TEEN <b>PATTI</b></h1>
           <p>Three cards. One table. No real money, ever.</p>
-          {autoQuickMatch && (
+          {autoQuickMatch ? (
             <>
               <label className="tp-match-length" htmlFor="tp-quick-hands">QUICK MATCH LENGTH
                 <select id="tp-quick-hands" value={selectedHands} disabled={busy} onChange={(event) => setSelectedHands(Number(event.target.value) as 3 | 5 | 10)}>
@@ -649,16 +653,20 @@ export default function TeenPatti({ initialName, initialCode = '', playSound, on
                 </select>
               </label>
               <button type="button" className="gold tpv-entry-btn" disabled={busy} onClick={() => void startQuickMatch()}>⚡ QUICK MATCH</button>
+              <small>Choose the hand count, then queue for a public table.</small>
+            </>
+          ) : (
+            <>
+              <div className="or">OR PLAY WITH FRIENDS</div>
+              <label htmlFor="tp-name">PLAYER NAME<input id="tp-name" autoComplete="nickname" value={name} maxLength={30} onChange={(event) => setName(event.target.value)} placeholder="Your table name" /></label>
+              <button type="button" className="gold tpv-entry-btn" disabled={!name.trim() || busy} onClick={() => void run(createRoom, false)}>CREATE TABLE</button>
+              <div className="or">OR JOIN A TABLE</div>
+              <input id="tp-code" aria-label="Room code" className="code" autoCapitalize="characters" value={code} maxLength={5} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="ROOM CODE" />
+              <button type="button" className="dark tpv-entry-btn" disabled={!name.trim() || code.length !== 5 || busy} onClick={() => void run(joinRoom, false)}>JOIN TABLE</button>
+              <button type="button" className="spectate-button tpv-entry-btn" disabled={code.length !== 5 || busy} onClick={() => void run(spectateRoom, false)}>SPECTATE BY CODE</button>
+              <small>2–8 players · 100 coins per player · no coin top-ups</small>
             </>
           )}
-          <div className="or">OR PLAY WITH FRIENDS</div>
-          <label htmlFor="tp-name">PLAYER NAME<input id="tp-name" autoComplete="nickname" value={name} maxLength={30} onChange={(event) => setName(event.target.value)} placeholder="Your table name" /></label>
-          <button type="button" className="gold tpv-entry-btn" disabled={!name.trim() || busy} onClick={() => void run(createRoom, false)}>CREATE TABLE</button>
-          <div className="or">OR JOIN A TABLE</div>
-          <input id="tp-code" aria-label="Room code" className="code" autoCapitalize="characters" value={code} maxLength={5} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="ROOM CODE" />
-          <button type="button" className="dark tpv-entry-btn" disabled={!name.trim() || code.length !== 5 || busy} onClick={() => void run(joinRoom, false)}>JOIN TABLE</button>
-          <button type="button" className="spectate-button tpv-entry-btn" disabled={code.length !== 5 || busy} onClick={() => void run(spectateRoom, false)}>SPECTATE BY CODE</button>
-          <small>2–8 players · 100 coins per player · no coin top-ups</small>
           {error && <div className="err" role="alert">{error}</div>}
         </section>
       </main>

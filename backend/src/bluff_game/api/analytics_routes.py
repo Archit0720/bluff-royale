@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from .schemas import AnnouncementRequest
 
 from ..config import ANALYTICS_ADMIN_EMAIL
-from .auth_routes import _require_same_origin, current_identity
+from .auth_routes import _require_same_origin, current_identity, signed_in_identity
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -45,12 +45,12 @@ def logs(
 
 
 @router.get("/announcements")
-def announcements(request: Request, identity=Depends(current_identity)):
+def announcements(request: Request, identity=Depends(signed_in_identity)):
     return request.app.state.auth.announcements_for_user(identity.user_id)
 
 
 @router.post("/announcements/read")
-def read_announcements(request: Request, identity=Depends(current_identity)):
+def read_announcements(request: Request, identity=Depends(signed_in_identity)):
     return request.app.state.auth.mark_announcements_read(identity.user_id)
 
 

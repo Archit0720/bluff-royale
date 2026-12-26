@@ -32,7 +32,7 @@ export default function RoomInvitePanel({ gameType, roomCode }: Props) {
     try {
       if (navigator.share) {
         await navigator.share({
-          title: `Join my ${gameType === 'teen_patti' ? 'Teen Patti' : gameType === 'drawing_guess' ? 'Draw & Guess' : gameType === 'seep' ? 'Seep' : 'Bluff'} room on PlayAdda`,
+          title: `Join my ${gameType === 'teen_patti' ? 'Teen Patti' : gameType === 'drawing_guess' ? 'Draw & Guess' : gameType === 'seep' ? 'Seep' : 'Bluff'} room on Bluff Royale`,
           text: `Room code: ${roomCode}`,
           url: url.toString(),
         });
@@ -77,7 +77,7 @@ export default function RoomInvitePanel({ gameType, roomCode }: Props) {
               </select>
               <button className="gold" disabled={busy || !friendId} onClick={() => void inviteFriend()}>{busy ? 'SENDING…' : 'SEND INVITE'}</button>
             </>
-          ) : <p>Add friends with their PlayAdda friend code to send in-app invitations.</p>}
+          ) : <p>Add friends with their Bluff Royale friend code to send in-app invitations.</p>}
         </div>
       )}
       {message && <small className="room-invite-message" role="status">{message}</small>}

@@ -82,9 +82,40 @@ def current_identity(request: Request):
     return identity
 
 
+def signed_in_identity(request: Request):
+    identity = current_identity(request)
+    if identity.is_guest:
+        raise HTTPException(
+            status_code=403,
+            detail="Sign in to access profiles, match history, and friends.",
+        )
+    return identity
+
+
 @router.get("/nonce")
 def nonce(request: Request):
     return {"nonce": request.app.state.auth.create_nonce()}
+
+
+@router.post("/guest")
+def create_guest(request: Request, response: Response):
+    _require_same_origin(request)
+    token, identity = request.app.state.auth.create_guest_session()
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=request.app.state.auth.session_ttl_seconds,
+        httponly=True,
+        secure=APP_ENV == "production",
+        samesite="none" if APP_ENV == "production" else "lax",
+        path="/",
+    )
+    return {
+        "authenticated": True,
+        "guest": True,
+        "display_name": identity.display_name,
+        "picture": None,
+    }
 
 
 @router.post("/google")
@@ -106,6 +137,9 @@ def google_login(
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
+    request.app.state.auth.revoke(
+        request.cookies.get(SESSION_COOKIE_NAME)
+    )
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
@@ -120,6 +154,13 @@ def google_login(
 
 @router.get("/me")
 def me(request: Request, identity=Depends(current_identity)):
+    if identity.is_guest:
+        return {
+            "authenticated": True,
+            "guest": True,
+            "display_name": identity.display_name,
+            "picture": None,
+        }
     profile = request.app.state.auth.profile(identity.user_id)
     if profile is None:
         raise HTTPException(status_code=401, detail="App session is no longer valid.")
@@ -129,13 +170,13 @@ def me(request: Request, identity=Depends(current_identity)):
 @router.get("/me/matches")
 def my_matches(
     request: Request,
-    identity=Depends(current_identity),
+    identity=Depends(signed_in_identity),
 ):
     return request.app.state.history.by_user(identity.user_id)
 
 
 @router.get("/me/profile")
-def my_profile(request: Request, identity=Depends(current_identity)):
+def my_profile(request: Request, identity=Depends(signed_in_identity)):
     profile = request.app.state.auth.account_profile(identity.user_id)
     if profile is None:
         raise HTTPException(status_code=401, detail="App session is no longer valid.")
@@ -146,7 +187,7 @@ def my_profile(request: Request, identity=Depends(current_identity)):
 def update_my_profile(
     body: ProfileUpdate,
     request: Request,
-    identity=Depends(current_identity),
+    identity=Depends(signed_in_identity),
 ):
     profile = request.app.state.auth.update_profile(
         identity.user_id,
@@ -162,7 +203,7 @@ def update_my_profile(
 
 
 @router.post("/me/username")
-def setup_username(body: UsernameSetup, request: Request, identity=Depends(current_identity)):
+def setup_username(body: UsernameSetup, request: Request, identity=Depends(signed_in_identity)):
     try:
         profile = request.app.state.auth.set_username(identity.user_id, body.username)
         if profile is None:

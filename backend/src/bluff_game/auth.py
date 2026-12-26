@@ -128,6 +128,15 @@ class AppSession(Base):
     revoked_at: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
+class GuestSession(Base):
+    __tablename__ = "guest_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    guest_id: Mapped[str] = mapped_column(String(36), index=True)
+    display_name: Mapped[str] = mapped_column(String(32))
+    expires_at: Mapped[float] = mapped_column(Float, index=True)
+
+
 class Announcement(Base):
     __tablename__ = "announcements"
 
@@ -173,6 +182,8 @@ class PlayerReport(Base):
 @dataclass(frozen=True)
 class Identity:
     user_id: str
+    is_guest: bool = False
+    display_name: str | None = None
 
 
 class AuthenticationError(ValueError):
@@ -202,6 +213,7 @@ class AuthService:
                     | (AppSession.revoked_at.is_not(None))
                 )
             )
+            session.execute(delete(GuestSession).where(GuestSession.expires_at <= now))
             session.add(
                 LoginNonce(
                     nonce_hash=_digest(nonce),
@@ -209,6 +221,23 @@ class AuthService:
                 )
             )
         return nonce
+
+    def create_guest_session(self):
+        token = secrets.token_urlsafe(32)
+        guest_id = f"guest_{uuid4().hex}"
+        display_name = f"Guest {secrets.randbelow(9000) + 1000}"
+        now = time.time()
+        with self.sessions.begin() as session:
+            session.execute(delete(GuestSession).where(GuestSession.expires_at <= now))
+            session.add(
+                GuestSession(
+                    token_hash=_digest(token),
+                    guest_id=guest_id,
+                    display_name=display_name,
+                    expires_at=now + SESSION_TTL_SECONDS,
+                )
+            )
+        return token, Identity(guest_id, is_guest=True, display_name=display_name)
 
     def login(self, credential: str, nonce: str):
         if not self.client_id:
@@ -306,6 +335,15 @@ class AuthService:
                 "status": user.status,
                 "city": user.city,
             }
+
+    def profile_for_identity(self, identity: Identity):
+        if identity.is_guest:
+            return {
+                "display_name": identity.display_name or "Guest",
+                "picture": None,
+                "guest": True,
+            }
+        return self.profile(identity.user_id)
 
     def email_for_user(self, user_id: str):
         with self.sessions() as session:
@@ -498,8 +536,12 @@ class AuthService:
                         {
                             "id": friend.id,
                             "display_name": friend.display_name,
-                            "picture": friend.picture,
+                            "picture": _profile_picture(friend),
                             "friend_code": friend.friend_code,
+                            "online": bool(
+                                friend.last_seen_at
+                                and friend.last_seen_at > time.time() - 60
+                            ),
                         }
                     )
 
@@ -543,6 +585,129 @@ class AuthService:
                 "incoming_requests": incoming,
                 "outgoing_requests": outgoing,
             }
+
+    def friends_leaderboard(self, user_id: str):
+        from .history import Match, MatchParticipation
+
+        with self.sessions() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                return None
+            friendships = session.scalars(
+                select(Friendship).where(
+                    or_(
+                        Friendship.user_low == user_id,
+                        Friendship.user_high == user_id,
+                    )
+                )
+            ).all()
+            friend_ids = {
+                friendship.user_high
+                if friendship.user_low == user_id
+                else friendship.user_low
+                for friendship in friendships
+            }
+            user_ids = friend_ids | {user_id}
+            users = session.scalars(select(User).where(User.id.in_(user_ids))).all()
+            by_id = {item.id: item for item in users}
+            games = ("bluff", "teen_patti", "drawing_guess", "seep")
+            stats = {
+                identity: {
+                    "games_played": 0,
+                    "wins": 0,
+                    "games_by_type": {
+                        game: {"games": 0, "wins": 0} for game in games
+                    },
+                    "teen_patti_net": 0,
+                }
+                for identity in by_id
+            }
+            rows = session.execute(
+                select(MatchParticipation.user_id, Match)
+                .join(Match, Match.id == MatchParticipation.match_id)
+                .where(MatchParticipation.user_id.in_(user_ids))
+            ).all()
+            for participant_id, match in rows:
+                player_rows = json.loads(match.players_json)
+                standings = json.loads(match.standings_json)
+                game_data = json.loads(match.game_data_json or "{}")
+                game_type = match.game_type
+                result = stats[participant_id]
+                result["games_played"] += 1
+                if game_type in result["games_by_type"]:
+                    result["games_by_type"][game_type]["games"] += 1
+
+                if game_type == "seep":
+                    own_player = next(
+                        (
+                            item
+                            for item in game_data.get("players", [])
+                            if item.get("user_id") == participant_id
+                        ),
+                        None,
+                    )
+                    won = bool(
+                        own_player
+                        and own_player.get("team") == game_data.get("winner_team")
+                    )
+                else:
+                    own_player = next(
+                        (
+                            item
+                            for item in player_rows
+                            if item.get("user_id") == participant_id
+                        ),
+                        None,
+                    )
+                    winner_id = (
+                        game_data.get("winner_id")
+                        if game_type == "teen_patti"
+                        else standings[0] if standings else None
+                    )
+                    won = bool(own_player and own_player.get("id") == winner_id)
+
+                if won:
+                    result["wins"] += 1
+                    if game_type in result["games_by_type"]:
+                        result["games_by_type"][game_type]["wins"] += 1
+                if game_type == "teen_patti":
+                    own_result = next(
+                        (
+                            item
+                            for item in game_data.get("players", [])
+                            if item.get("user_id") == participant_id
+                        ),
+                        None,
+                    )
+                    if own_result:
+                        result["teen_patti_net"] += own_result.get("net", 0)
+
+            leaderboard = []
+            for identity, player_stats in stats.items():
+                player = by_id[identity]
+                games_played = player_stats["games_played"]
+                leaderboard.append(
+                    {
+                        "user_id": identity,
+                        "display_name": player.display_name,
+                        "picture": _profile_picture(player),
+                        "is_me": identity == user_id,
+                        **player_stats,
+                        "win_rate": round(
+                            player_stats["wins"] * 100 / games_played, 1
+                        ) if games_played else 0,
+                    }
+                )
+            leaderboard.sort(key=lambda item: item["display_name"].casefold())
+            leaderboard.sort(
+                key=lambda item: (
+                    item["wins"],
+                    item["win_rate"],
+                    item["games_played"],
+                ),
+                reverse=True,
+            )
+            return {"leaderboard": leaderboard}
 
     def announcements_for_user(self, user_id: str):
         with self.sessions() as session:
@@ -969,7 +1134,19 @@ class AuthService:
                 )
             )
             if user_id is None:
-                return None
+                guest = session.scalar(
+                    select(GuestSession).where(
+                        GuestSession.token_hash == _digest(token),
+                        GuestSession.expires_at > now,
+                    )
+                )
+                if guest is None:
+                    return None
+                return Identity(
+                    guest.guest_id,
+                    is_guest=True,
+                    display_name=guest.display_name,
+                )
             user = session.get(User, user_id)
             if user is None:
                 return None
@@ -993,4 +1170,9 @@ class AuthService:
                     AppSession.revoked_at.is_(None),
                 )
                 .values(revoked_at=time.time())
+            )
+            session.execute(
+                delete(GuestSession).where(
+                    GuestSession.token_hash == _digest(token)
+                )
             )

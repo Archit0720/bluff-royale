@@ -787,6 +787,37 @@
 .seep-chat-form input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #4d5e4d; background: #07100a; color: var(--seep-cream); font-size: 16px; }
 .seep-chat-form button { min-width: 64px; font-size: 11px; }
 
+.seep-transient-chat {
+  position: fixed;
+  top: max(66px, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 90;
+  display: grid;
+  gap: 3px;
+  width: min(420px, calc(100vw - 28px));
+  padding: 10px 16px;
+  border: 1px solid #d2b564;
+  border-radius: 12px;
+  background: #08150ff2;
+  color: #f3ead4;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: seep-chat-toast .28s ease-out both;
+}
+
+.seep-transient-chat b {
+  color: #e2c36d;
+  font-size: 10px;
+  letter-spacing: .12em;
+}
+
+@keyframes seep-chat-toast {
+  from { opacity: 0; translate: 0 -8px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
 .seep-sheet-backdrop {
   position: fixed;
   inset: 0;

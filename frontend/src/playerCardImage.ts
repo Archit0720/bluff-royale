@@ -205,7 +205,7 @@ function drawCard(ctx: CanvasRenderingContext2D, data: CardData, avatar: HTMLIma
   ctx.fillStyle = GOLD;
   ctx.font = `900 40px ${SERIF}`;
   if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '10px';
-  ctx.fillText('PLAYADDA', W / 2, 140);
+  ctx.fillText('BLUFF ROYALE', W / 2, 140);
   if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '0px';
 
   // avatar
@@ -370,7 +370,7 @@ function drawCard(ctx: CanvasRenderingContext2D, data: CardData, avatar: HTMLIma
   ctx.textAlign = 'center';
   ctx.fillStyle = '#b9c7bd';
   ctx.font = `600 26px ${SANS}`;
-  ctx.fillText(since ? `MEMBER SINCE ${since.toUpperCase()}` : 'PLAYADDA MEMBER', W / 2, 1222);
+  ctx.fillText(since ? `MEMBER SINCE ${since.toUpperCase()}` : 'BLUFF ROYALE MEMBER', W / 2, 1222);
   ctx.fillStyle = 'rgba(227,185,79,.8)';
   ctx.font = `italic 24px ${SERIF}`;
   ctx.fillText('Read the table. Sell the story. Catch the bluff.', W / 2, 1260);
@@ -409,11 +409,11 @@ export async function renderPlayerCardPng(data: CardData): Promise<Blob | null> 
 export async function sharePlayerCard(data: CardData): Promise<'shared' | 'downloaded' | 'failed'> {
   const blob = await renderPlayerCardPng(data);
   if (!blob) return 'failed';
-  const file = new File([blob], 'playadda-player-card.png', { type: 'image/png' });
-  const text = `${data.name} · Level ${data.level} ${data.title} · ${data.winRate}% win rate on PlayAdda`;
+  const file = new File([blob], 'bluff-royale-player-card.png', { type: 'image/png' });
+  const text = `${data.name} · Level ${data.level} ${data.title} · ${data.winRate}% win rate on Bluff Royale`;
   if (navigator.share && navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ title: 'My PlayAdda player card', text, files: [file] });
+      await navigator.share({ title: 'My Bluff Royale player card', text, files: [file] });
       return 'shared';
     } catch (cause) {
       if ((cause as DOMException)?.name === 'AbortError') return 'shared';
@@ -422,7 +422,7 @@ export async function sharePlayerCard(data: CardData): Promise<'shared' | 'downl
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'playadda-player-card.png';
+  link.download = 'bluff-royale-player-card.png';
   document.body.appendChild(link);
   link.click();
   link.remove();

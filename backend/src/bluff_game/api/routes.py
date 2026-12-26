@@ -25,7 +25,7 @@ async def quick_match(
     identity=Depends(current_identity),
 ):
     try:
-        profile = request.app.state.auth.profile(identity.user_id) or {}
+        profile = request.app.state.auth.profile_for_identity(identity) or {}
         room, player = await manager(request).quick_match(
             body.player_name,
             identity.user_id,
@@ -108,7 +108,7 @@ async def create(
     identity=Depends(current_identity),
 ):
     try:
-        profile = request.app.state.auth.profile(identity.user_id) or {}
+        profile = request.app.state.auth.profile_for_identity(identity) or {}
         room, player = await manager(request).create(
             body.player_name,
             identity.user_id,
@@ -245,7 +245,7 @@ async def join(
     identity=Depends(current_identity),
 ):
     try:
-        profile = request.app.state.auth.profile(identity.user_id) or {}
+        profile = request.app.state.auth.profile_for_identity(identity) or {}
         player = await manager(request).join(
             gid,
             body.player_name,
@@ -268,7 +268,7 @@ async def spectate(
     identity=Depends(current_identity),
 ):
     try:
-        profile = request.app.state.auth.profile(identity.user_id) or {}
+        profile = request.app.state.auth.profile_for_identity(identity) or {}
         game_room = await manager(request).spectate(
             gid,
             identity.user_id,

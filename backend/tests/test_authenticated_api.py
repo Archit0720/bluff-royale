@@ -10,9 +10,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from bluff_game import auth as auth_module
-from bluff_game.auth import AppSession, AuthService, User
+from bluff_game.auth import AppSession, AuthService, Friendship, User
 from bluff_game.api import auth_routes
-from bluff_game.history import History, Match
+from bluff_game.history import History, Match, MatchParticipation
 from bluff_game.api.auth_routes import router as auth_router
 from bluff_game.api.manager import Manager
 from bluff_game.api.routes import router as game_router
@@ -97,6 +97,81 @@ def test_google_nonce_is_single_use(monkeypatch, tmp_path):
     assert profile.json()["display_name"] == "Player"
     assert "email" not in profile.json()
     assert "google_sub" not in profile.json()
+
+
+def test_guest_sessions_can_play_without_persisting_match_stats(monkeypatch, tmp_path):
+    client, history = build_client(tmp_path / "guest.sqlite", monkeypatch)
+    started = client.post("/auth/guest", headers={"Origin": ORIGIN})
+
+    assert started.status_code == 200
+    assert started.json()["guest"] is True
+    guest_profile = client.get("/auth/me").json()
+    assert guest_profile["display_name"] == started.json()["display_name"]
+    assert guest_profile["guest"] is True
+
+    created = client.post(
+        "/games",
+        json={"player_name": guest_profile["display_name"]},
+        headers={"Origin": ORIGIN},
+    )
+    assert created.status_code == 200
+    room = client.app.state.manager.store.data[created.json()["game_id"]]
+    history.save(room)
+    assert room.history_saved is True
+    with history.Session() as session:
+        assert session.scalars(select(Match)).all() == []
+
+    assert client.get("/auth/me/matches").status_code == 403
+    assert client.get("/auth/me/profile").status_code == 403
+    assert client.get("/social/me").status_code == 403
+
+
+def test_friends_leaderboard_aggregates_account_match_results(monkeypatch, tmp_path):
+    client, history = build_client(tmp_path / "leaderboard.sqlite", monkeypatch)
+    sign_in(client, "leader-one", "one@example.test")
+    sign_in(client, "leader-two", "two@example.test")
+
+    with history.Session.begin() as session:
+        first = session.scalar(select(User).where(User.email == "one@example.test"))
+        second = session.scalar(select(User).where(User.email == "two@example.test"))
+        first.display_name = "First Player"
+        second.display_name = "Second Player"
+        low_id, high_id = sorted((first.id, second.id))
+        session.add(Friendship(user_low=low_id, user_high=high_id, created_at=time.time()))
+        match = Match(
+            room_code="LEADER",
+            started_at=datetime.now(timezone.utc),
+            finished_at=datetime.now(timezone.utc),
+            players_json=json.dumps(
+                [
+                    {"id": "p1", "name": "First Player", "user_id": first.id},
+                    {"id": "p2", "name": "Second Player", "user_id": second.id},
+                ]
+            ),
+            standings_json=json.dumps(["p1", "p2"]),
+            game_type="bluff",
+            game_data_json="{}",
+        )
+        session.add(match)
+        session.flush()
+        session.add_all(
+            [
+                MatchParticipation(match_id=match.id, user_id=first.id),
+                MatchParticipation(match_id=match.id, user_id=second.id),
+            ]
+        )
+
+    result = client.get("/social/leaderboard")
+
+    assert result.status_code == 200
+    leaderboard = result.json()["leaderboard"]
+    assert [player["display_name"] for player in leaderboard] == [
+        "First Player",
+        "Second Player",
+    ]
+    assert leaderboard[0]["games_by_type"]["bluff"] == {"games": 1, "wins": 1}
+    assert leaderboard[1]["games_by_type"]["bluff"] == {"games": 1, "wins": 0}
+    assert leaderboard[1]["is_me"] is True
 
 
 def test_free_avatar_selection_and_google_photo_fallback(monkeypatch, tmp_path):

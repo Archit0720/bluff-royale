@@ -3,7 +3,7 @@ import time
 from fastapi import APIRouter, Depends, Request
 
 from ..bot_identities import bot_public_profile
-from .auth_routes import current_identity
+from .auth_routes import signed_in_identity
 from .routes import fail
 from .schemas import FriendCodeRequest, GameInviteRequest, PlayerReportRequest, RespondRequest, SeatRequest
 
@@ -30,17 +30,27 @@ async def resolve_seat(request: Request, body: SeatRequest, identity):
 
 async def resolve_seat_user(request: Request, body: SeatRequest, identity):
     room, target_id = await resolve_seat(request, body, identity)
-    if target_id is None:
+    if target_id is None or target_id.startswith("guest_"):
         raise ValueError("This player can't receive friend requests or reports.")
     return target_id
 
 
 @router.post("/seat/profile")
-async def seat_profile(body: SeatRequest, request: Request, identity=Depends(current_identity)):
+async def seat_profile(body: SeatRequest, request: Request, identity=Depends(signed_in_identity)):
     try:
         room, target_id = await resolve_seat(request, body, identity)
         if target_id is None:
             return bot_public_profile(body.player_id, room.seat_profiles.get(body.player_id, {}))
+        if target_id.startswith("guest_"):
+            profile = room.seat_profiles.get(body.player_id, {})
+            return {
+                "id": target_id,
+                "username": profile.get("display_name", "Guest"),
+                "display_name": profile.get("display_name", "Guest"),
+                "picture": None,
+                "guest": True,
+                "stats": {},
+            }
         profile = request.app.state.auth.public_profile_for_user(target_id)
         if profile is None:
             raise KeyError("The player account was not found.")
@@ -50,7 +60,7 @@ async def seat_profile(body: SeatRequest, request: Request, identity=Depends(cur
 
 
 @router.post("/seat/friend")
-async def seat_friend(body: SeatRequest, request: Request, identity=Depends(current_identity)):
+async def seat_friend(body: SeatRequest, request: Request, identity=Depends(signed_in_identity)):
     try:
         target_id = await resolve_seat_user(request, body, identity)
         return {"sent": True, **request.app.state.auth.send_friend_request_to_user(identity.user_id, target_id)}
@@ -59,7 +69,7 @@ async def seat_friend(body: SeatRequest, request: Request, identity=Depends(curr
 
 
 @router.post("/seat/report")
-async def seat_report(body: PlayerReportRequest, request: Request, identity=Depends(current_identity)):
+async def seat_report(body: PlayerReportRequest, request: Request, identity=Depends(signed_in_identity)):
     try:
         target_id = await resolve_seat_user(request, body, identity)
         target_profile = request.app.state.auth.public_profile_for_user(target_id)
@@ -119,8 +129,16 @@ async def seat_report(body: PlayerReportRequest, request: Request, identity=Depe
 
 
 @router.get("/me")
-def social_data(request: Request, identity=Depends(current_identity)):
+def social_data(request: Request, identity=Depends(signed_in_identity)):
     result = request.app.state.auth.social_data(identity.user_id)
+    if result is None:
+        raise fail(KeyError("Account not found."))
+    return result
+
+
+@router.get("/leaderboard")
+def friends_leaderboard(request: Request, identity=Depends(signed_in_identity)):
+    result = request.app.state.auth.friends_leaderboard(identity.user_id)
     if result is None:
         raise fail(KeyError("Account not found."))
     return result
@@ -130,7 +148,7 @@ def social_data(request: Request, identity=Depends(current_identity)):
 def send_friend_request(
     body: FriendCodeRequest,
     request: Request,
-    identity=Depends(current_identity),
+    identity=Depends(signed_in_identity),
 ):
     try:
         result = request.app.state.auth.send_friend_request(
@@ -147,7 +165,7 @@ def respond_friend_request(
     request_id: str,
     body: RespondRequest,
     request: Request,
-    identity=Depends(current_identity),
+    identity=Depends(signed_in_identity),
 ):
     try:
         return request.app.state.auth.respond_friend_request(
@@ -163,7 +181,7 @@ def respond_friend_request(
 def remove_friend(
     friend_id: str,
     request: Request,
-    identity=Depends(current_identity),
+    identity=Depends(signed_in_identity),
 ):
     try:
         return request.app.state.auth.remove_friend(identity.user_id, friend_id)
@@ -172,7 +190,7 @@ def remove_friend(
 
 
 @router.get("/invites")
-def game_invites(request: Request, identity=Depends(current_identity)):
+def game_invites(request: Request, identity=Depends(signed_in_identity)):
     return request.app.state.auth.game_invites(identity.user_id)
 
 
@@ -180,7 +198,7 @@ def game_invites(request: Request, identity=Depends(current_identity)):
 async def send_game_invite(
     body: GameInviteRequest,
     request: Request,
-    identity=Depends(current_identity),
+    identity=Depends(signed_in_identity),
 ):
     try:
         if body.game_type == "bluff":
@@ -234,7 +252,7 @@ def respond_game_invite(
     invite_id: str,
     body: RespondRequest,
     request: Request,
-    identity=Depends(current_identity),
+    identity=Depends(signed_in_identity),
 ):
     try:
         return request.app.state.auth.respond_game_invite(

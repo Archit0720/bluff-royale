@@ -45,6 +45,7 @@ const post = (path: string, body?: unknown) =>
 
 export const api = {
   nonce: () => q('/auth/nonce'),
+  guest: () => post('/auth/guest', {}),
   login: (credential: string, nonce: string) => post('/auth/google', { credential, nonce }),
   me: () => q('/auth/me'),
   setupUsername: (username: string) => post('/auth/me/username', { username }),
@@ -105,6 +106,7 @@ export const api = {
   leave: (gameId: string) => post(`/games/${gameId}/leave`, {}),
   history: (_playerName?: string) => q('/auth/me/matches'),
   social: () => q('/social/me'),
+  socialLeaderboard: () => q('/social/leaderboard'),
   sendFriendRequest: (friend_code: string) => post('/social/requests', { friend_code }),
   respondFriendRequest: (requestId: string, accept: boolean) =>
     post(`/social/requests/${requestId}/respond`, { accept }),

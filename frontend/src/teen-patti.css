@@ -329,13 +329,31 @@
 
 .tp-match-length select {
   width: min(100%, 360px);
-  min-height: 42px;
-  padding: 8px 12px;
-  border: 1px solid #796538;
-  background: #08100c;
+  min-height: 48px;
+  padding: 10px 40px 10px 14px;
+  appearance: none;
+  border: 1px solid #9a814b;
+  border-radius: 12px;
+  background:
+    linear-gradient(45deg, transparent 50%, #e8c66d 50%) calc(100% - 19px) 20px / 6px 6px no-repeat,
+    linear-gradient(135deg, #e8c66d 50%, transparent 50%) calc(100% - 14px) 20px / 6px 6px no-repeat,
+    linear-gradient(145deg, #14291c, #08100c);
   color: #f3ead4;
-  font-size: 14px;
-  letter-spacing: normal;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  cursor: pointer;
+  box-shadow: inset 0 1px #ffffff12, 0 8px 18px #0005;
+}
+
+.tp-match-length select:focus-visible {
+  outline: 2px solid #e8c66d;
+  outline-offset: 3px;
+}
+
+.tp-match-length select option {
+  background: #0a1710;
+  color: #f3ead4;
 }
 
 .tp-results > article {

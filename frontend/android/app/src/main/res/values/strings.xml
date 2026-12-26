@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">PlayAdda</string>
-    <string name="title_activity_main">PlayAdda</string>
+    <string name="app_name">Bluff Royale</string>
+    <string name="title_activity_main">Bluff Royale</string>
     <string name="package_name">com.playadda.game</string>
     <string name="custom_url_scheme">com.playadda.game</string>
 </resources>

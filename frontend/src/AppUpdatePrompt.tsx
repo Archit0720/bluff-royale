@@ -208,7 +208,7 @@ export default function AppUpdatePrompt() {
   return createPortal(
     <div className="app-update-backdrop">
       <section className="app-update-dialog" role="dialog" aria-modal="true" aria-labelledby="app-update-title">
-        <span className="eyebrow">PLAYADDA · ANDROID UPDATE</span>
+        <span className="eyebrow">BLUFF ROYALE · ANDROID UPDATE</span>
         <h2 id="app-update-title">A NEW VERSION IS READY</h2>
         <p>{available.title} is available. Update now to get the latest version.</p>
         {openError && <p className="app-update-error" role="alert">{openError}</p>}
