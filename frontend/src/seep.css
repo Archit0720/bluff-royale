@@ -1197,3 +1197,133 @@
 .seep-quick-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
 .seep-quick-mode button { display: grid; justify-items: center; gap: 4px; min-height: 64px; font-size: 17px; font-weight: 900; }
 .seep-quick-mode button small { font-size: 9px; letter-spacing: .08em; }
+
+@media (max-width: 360px) {
+  .seep-table-page {
+    width: 100%;
+    max-width: 100vw;
+  }
+
+  .seep-table-page .seep-header {
+    gap: 4px;
+    padding-right: 5px;
+    padding-left: 5px;
+  }
+
+  .seep-table-page .seep-header > button {
+    min-width: 40px;
+    padding-inline: 5px;
+  }
+
+  .seep-table-page .seep-header > b { font-size: 13px; }
+  .seep-table-page .seep-header .seep-mute { min-width: 38px; }
+
+  .seep-table-page .seep-match-score {
+    width: calc(100% - 12px);
+    grid-template-columns: minmax(0, 1fr) 52px minmax(0, 1fr);
+    gap: 3px;
+  }
+
+  .seep-table-page .seep-score-team,
+  .seep-table-page .seep-deal-count {
+    padding: 3px 2px;
+  }
+
+  .seep-table-page .seep-score-team small,
+  .seep-table-page .seep-deal-count small {
+    font-size: 8px;
+    letter-spacing: .06em;
+  }
+
+  .seep-table-page .seep-score-team span,
+  .seep-table-page .seep-deal-count span {
+    font-size: 8px;
+  }
+
+  .seep-table-page .seep-score-team b,
+  .seep-table-page .seep-deal-count b {
+    font-size: 21px;
+  }
+
+  .seep-table-page .seep-table-layout { padding-right: 3px; padding-left: 3px; }
+  .seep-table-page .seep-play-area { padding-right: 1px; padding-left: 1px; }
+
+  .seep-table-page .seep-status-line {
+    min-width: 0;
+    min-height: 22px;
+    overflow: hidden;
+    font-size: 9px;
+    letter-spacing: .06em;
+  }
+
+  .seep-table-page .seep-status-line > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .seep-table-page .seep-last-move {
+    min-width: 0;
+    max-height: 25px;
+    overflow: hidden;
+    padding: 4px 5px;
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .seep-table-page .seep-arena[data-seats='2'] {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seep-table-page .seep-seat-top,
+  .seep-table-page .seep-seat-bottom {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .seep-table-page .seep-floor { gap: 3px; }
+  .seep-table-page .seep-floor-item { width: min(100%, 48px); }
+  .seep-table-page .seep-floor-item.seep-house { width: min(100%, 110px); }
+
+  .seep-table-page .seep-dock {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .seep-table-page .seep-hand-groups {
+    justify-content: flex-start;
+    min-height: 74px;
+    padding-right: 4px;
+    padding-left: 4px;
+    scroll-snap-type: x proximity;
+  }
+
+  .seep-table-page .seep-card {
+    flex-basis: 44px;
+    width: 44px;
+    height: 64px;
+  }
+
+  .seep-table-page .seep-hand-group + .seep-hand-group,
+  .seep-table-page .seep-hand-group .seep-card + .seep-card {
+    margin-left: -19px;
+  }
+
+  .seep-table-page .seep-action-bar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .seep-table-page .seep-action-button {
+    min-width: 0;
+    min-height: 36px;
+    padding: 4px 2px;
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+}

@@ -48,3 +48,13 @@ body {
     -webkit-overflow-scrolling: touch;
   }
 }
+
+@media (max-width: 360px) {
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}

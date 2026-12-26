@@ -1224,27 +1224,29 @@ export default function DrawingGuess({
             )}
           </div>
 
-          <ul className="dg-player-strip" aria-label="Players">
-            {players.map((player) => {
-              const gain = gains.filter((item) => item.id === player.id);
-              const self = player.id === session.playerId;
-              return (
-                <li
-                  key={player.id}
-                  className={`${player.id === game.drawer_id ? 'dg-current-drawer' : ''}${player.guessed ? ' dg-guessed' : ''}${self ? ' dg-self' : ''}`}
-                >
-                  <PlayerActionMenu player={player} gameType="drawing_guess" roomCode={session.gameId} isSelf={self} isBot={player.is_bot} picture={player.picture}>
-                    <Avatar player={player} mark={player.guessed ? '✓' : player.id === game.drawer_id ? '✎' : undefined} />
-                  </PlayerActionMenu>
-                  <b>{self ? 'YOU' : player.name}</b>
-                  <small>{player.score} PTS{player.guessed ? ' · GUESSED' : ''}</small>
-                  {gain.map((item) => <span key={item.key} className="dg-gain" aria-hidden="true">+{item.delta}</span>)}
-                </li>
-              );
-            })}
-          </ul>
         </div>
 
+        <ul className="dg-player-strip" aria-label="Players">
+          {players.map((player) => {
+            const gain = gains.filter((item) => item.id === player.id);
+            const self = player.id === session.playerId;
+            return (
+              <li
+                key={player.id}
+                className={`${player.id === game.drawer_id ? 'dg-current-drawer' : ''}${player.guessed ? ' dg-guessed' : ''}${self ? ' dg-self' : ''}`}
+              >
+                <PlayerActionMenu player={player} gameType="drawing_guess" roomCode={session.gameId} isSelf={self} isBot={player.is_bot} picture={player.picture}>
+                  <Avatar player={player} mark={player.guessed ? '✓' : player.id === game.drawer_id ? '✎' : undefined} />
+                </PlayerActionMenu>
+                <b>{self ? 'YOU' : player.name}</b>
+                <small>{player.score} PTS{player.guessed ? ' · GUESSED' : ''}</small>
+                {gain.map((item) => <span key={item.key} className="dg-gain" aria-hidden="true">+{item.delta}</span>)}
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="dg-chat-column">
         <aside className={`dg-chat-panel${chatOpen ? ' dg-chat-open' : ' dg-chat-closed'}`} aria-label="Guess chat">
           <div className="dg-chat-header">
             <div><b>GUESS CHAT</b><small>Talk, tease, take a guess.</small></div>
@@ -1291,22 +1293,6 @@ export default function DrawingGuess({
               ))}
             </div>
           </div>
-          <form className="dg-chat-form" onSubmit={(event) => void sendGuess(event)}>
-            <input
-              value={input}
-              maxLength={100}
-              disabled={!canChat}
-              enterKeyHint="send"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="none"
-              onChange={(event) => setInput(event.target.value)}
-              onFocus={() => { setChatOpen(true); }}
-              placeholder={isSpectating ? 'Chat with the table…' : isDrawer ? 'Your word is secret—watch the guesses!' : canGuess ? 'Type your guess or a message…' : 'You got it! Cheer the drawer on…'}
-              aria-label="Guess or chat message"
-            />
-            <button type="submit" className="gold" disabled={!canChat || busy || !input.trim()}>SEND</button>
-          </form>
           <p className="dg-chat-note">
             {isSpectating
               ? 'You are watching live. Messages do not count as guesses.'
@@ -1318,6 +1304,23 @@ export default function DrawingGuess({
           </p>
           {error && <div className="err dg-error" role="alert">{error}</div>}
         </aside>
+        <form className="dg-chat-form" onSubmit={(event) => void sendGuess(event)}>
+          <input
+            value={input}
+            maxLength={100}
+            disabled={!canChat}
+            enterKeyHint="send"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            onChange={(event) => setInput(event.target.value)}
+            onFocus={() => { setChatOpen(true); }}
+            placeholder={isSpectating ? 'Chat with the table…' : isDrawer ? 'Your word is secret—watch the guesses!' : canGuess ? 'Type your guess or a message…' : 'You got it! Cheer the drawer on…'}
+            aria-label="Guess or chat message"
+          />
+          <button type="submit" className="gold" disabled={!canChat || busy || !input.trim()}>SEND</button>
+        </form>
+        </div>
       </section>
 
       {confirmExit && (
